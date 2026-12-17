@@ -323,6 +323,77 @@
     networks:
       - datasonar-network
 
+  # ============================================
+  # INGESTION SERVICE
+  # ============================================
+
+  ingestion:
+    build:
+      context: ./services/ingestion
+      dockerfile: Dockerfile
+    container_name: datasonar-ingestion
+    ports:
+      - "3001:3001"
+    environment:
+      NODE_ENV: production
+      INGESTION_PORT: "3001"
+      LOG_LEVEL: INFO
+      KAFKA_BROKERS: kafka:29092
+      KAFKA_CLIENT_ID: datasonar-ingestion
+      KAFKA_RAW_EVENTS_TOPIC: datasonar.raw-events
+      KAFKA_DEAD_LETTER_TOPIC: datasonar.dead-letter
+      INGESTION_TELEMETRY_MONGODB_URI: mongodb://datasonar:datasonar_secret@mongodb:27017/datasonar?authSource=admin
+      INGESTION_TELEMETRY_MONGODB_DB_NAME: datasonar
+    depends_on:
+      kafka:
+        condition: service_healthy
+      mongodb:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - datasonar-network
+
+  # ============================================
+  # API GATEWAY
+  # ============================================
+
+  gateway:
+    build:
+      context: ./services/gateway
+      dockerfile: Dockerfile
+    container_name: datasonar-gateway
+    ports:
+      - "3000:3000"
+    environment:
+      NODE_ENV: production
+      GATEWAY_PORT: "3000"
+      LOG_LEVEL: INFO
+      DATABASE_URL: postgresql://datasonar:datasonar_secret@postgres:5432/datasonar
+      JWT_SECRET: ${JWT_SECRET:-your-super-secret-jwt-key-change-this-in-production}
+      JWT_EXPIRY: 24h
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_PASSWORD: datasonar_secret
+      KAFKA_BROKERS: kafka:29092
+      CORS_ORIGIN: http://localhost:3000
+      INGESTION_SERVICE_URL: http://ingestion:3001
+      QUALITY_ENGINE_URL: http://quality-engine:8000
+      ANOMALY_DETECTOR_URL: http://anomaly-detector:8002
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      ingestion:
+        condition: service_started
+      quality-engine:
+        condition: service_started
+    restart: unless-stopped
+    networks:
+      - datasonar-network
+
 
 # ============================================
 # VOLUMES

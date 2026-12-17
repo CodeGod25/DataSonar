@@ -40,7 +40,7 @@ function Repair-KafkaClusterIdMismatch {
 }
 
 Write-Host "[DataSonar] Starting backend services..." -ForegroundColor Cyan
-docker compose up -d postgres mongodb redis zookeeper kafka kafka-ui dashboard-api
+docker compose up -d postgres mongodb redis zookeeper kafka kafka-ui dashboard-api ingestion gateway
 
 Write-Host "[DataSonar] Checking Kafka health..." -ForegroundColor Cyan
 if (-not (Wait-KafkaHealthy -MaxAttempts 30)) {
@@ -76,11 +76,44 @@ if (-not $health) {
 
 Write-Host "[DataSonar] dashboard-api status: $($health.status)" -ForegroundColor Green
 
+Write-Host "[DataSonar] Checking ingestion service health..." -ForegroundColor Cyan
+$health = $null
+$maxAttempts = 20
+for ($attempt = 1; $attempt -le $maxAttempts; $attempt++) {
+    try {
+        $health = Invoke-RestMethod "http://localhost:3001/health"
+        break
+    } catch {
+        Start-Sleep -Seconds 2
+    }
+}
+
+if (-not $health) {
+    throw "ingestion service health check failed after $maxAttempts attempts."
+}
+
+Write-Host "[DataSonar] ingestion service status: $($health.status)" -ForegroundColor Green
+
+Write-Host "[DataSonar] Checking gateway service health..." -ForegroundColor Cyan
+$health = $null
+$maxAttempts = 20
+for ($attempt = 1; $attempt -le $maxAttempts; $attempt++) {
+    try {
+        $health = Invoke-RestMethod "http://localhost:3000/health"
+        break
+    } catch {
+        Start-Sleep -Seconds 2
+    }
+}
+
+if (-not $health) {
+    throw "gateway service health check failed after $maxAttempts attempts."
+}
+
+Write-Host "[DataSonar] gateway service status: $($health.status)" -ForegroundColor Green
+
 Write-Host "[DataSonar] Opening browser at http://localhost:3000" -ForegroundColor Cyan
 Start-Process "http://localhost:3000"
-
-Write-Host "[DataSonar] Launching ingestion dev server in a new terminal..." -ForegroundColor Cyan
-Start-Process powershell -ArgumentList '-NoExit', '-Command', 'Set-Location "services/ingestion"; npm run dev'
 
 Write-Host "[DataSonar] Launching frontend dev server in a new terminal..." -ForegroundColor Cyan
 Start-Process powershell -ArgumentList '-NoExit', '-Command', 'Set-Location "frontend"; npm run dev'

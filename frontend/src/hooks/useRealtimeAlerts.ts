@@ -13,15 +13,14 @@ export interface AnomalyEvent {
 
 export function useRealtimeAlerts() {
   const [alerts, setAlerts] = useState<AnomalyEvent[]>([]);
-  const [socket, setSocket] = useState<WebSocket | null>(null);
+  const [connected, setConnected] = useState(false);
   const queryClient = useQueryClient();
 
   useEffect(() => {
     const wsUrl = process.env.NEXT_PUBLIC_WS_URL;
-    let ws: WebSocket;
+    let ws: WebSocket | undefined;
 
     if (!wsUrl) {
-      console.warn('NEXT_PUBLIC_WS_URL is not set. Realtime alerts are disabled.');
       return;
     }
 
@@ -29,7 +28,7 @@ export function useRealtimeAlerts() {
       ws = new WebSocket(wsUrl);
 
       ws.onopen = () => {
-        console.log('Connected to DataSonar real-time feed');
+        setConnected(true);
       };
 
       ws.onmessage = (event) => {
@@ -52,10 +51,12 @@ export function useRealtimeAlerts() {
       };
 
       ws.onclose = () => {
-        console.log('WS connection closed.');
+        setConnected(false);
       };
 
-      setSocket(ws);
+      ws.onerror = () => {
+        setConnected(false);
+      };
     } catch (err) {
       console.error('Failed to connect to WS', err);
     }
@@ -63,7 +64,7 @@ export function useRealtimeAlerts() {
     return () => {
       if (ws) ws.close();
     };
-  }, []);
+  }, [queryClient]);
 
-  return { alerts, socket };
+  return { alerts, connected };
 }

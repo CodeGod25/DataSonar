@@ -8,10 +8,14 @@ jest.mock('next/navigation', () => ({
 
 // Mock Zustand Store
 jest.mock('@/store/uiStore', () => ({
-  useUiStore: () => ({
-    sidebarOpen: true,
-    toggleSidebar: jest.fn(),
-  }),
+  useUiStore: (selector?: (state: { sidebarOpen: boolean }) => unknown) => {
+    const state = {
+      sidebarOpen: false,
+      toggleSidebar: jest.fn(),
+      setSidebarOpen: jest.fn(),
+    };
+    return selector ? selector(state) : state;
+  },
 }));
 
 describe('Sidebar Component', () => {

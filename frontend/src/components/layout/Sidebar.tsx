@@ -2,64 +2,140 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { type LucideIcon, BellRing, CircleUserRound, GitBranch, LayoutDashboard, LogOut, Settings } from 'lucide-react';
+import { useUiStore } from '@/store/uiStore';
+import { cn } from '@/lib/utils';
+import {
+  type LucideIcon,
+  ArrowLeft,
+  BellRing,
+  GitBranch,
+  LayoutDashboard,
+  X,
+} from 'lucide-react';
 
-export function Sidebar() {
+const navItems = [
+  { name: 'Overview', href: '/overview', icon: LayoutDashboard },
+  { name: 'Pipelines', href: '/pipelines', icon: GitBranch },
+  { name: 'Anomalies', href: '/anomalies', icon: BellRing },
+];
+
+function SonarMark({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
+      <circle cx="6.5" cy="12" r="2" fill="currentColor" />
+      <path
+        d="M11 8.5a5 5 0 0 1 0 7"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+      />
+      <path
+        d="M14.8 6a8.6 8.6 0 0 1 0 12"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
+function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
   const pathname = usePathname();
 
-  const navItems = [
-    { name: 'Overview', href: '/', icon: LayoutDashboard },
-    { name: 'Pipelines', href: '/pipelines', icon: GitBranch },
-    { name: 'Alerts', href: '/anomalies', icon: BellRing },
-    { name: 'Settings', href: '/settings', icon: Settings },
-  ];
-
   return (
-    <aside className="h-screen w-64 fixed left-0 top-0 flex flex-col bg-[#0e0e10] border-r border-outline-variant/15 z-50 font-inter antialiased text-sm tracking-tight">
-      <div className="flex flex-col h-full p-4 gap-2">
-        {/* Header */}
-        <div className="flex items-center gap-3 px-2 mb-8 mt-2">
-          <div className="w-8 h-8 rounded bg-linear-to-br from-primary to-primary-dim flex shrink-0 items-center justify-center shadow-lg shadow-primary/20">
-            <GitBranch className="h-5 w-5 text-on-primary" aria-hidden="true" />
-          </div>
-          <div className="flex flex-col min-w-0">
-            <span className="text-xl font-bold tracking-tighter text-[#f9f5f8] truncate">DataSonar</span>
-            <span className="text-[10px] uppercase tracking-[0.2em] text-on-surface-variant font-bold leading-none truncate mt-0.5">Observability</span>
-          </div>
-        </div>
+    <>
+      <div className="flex items-center justify-between px-2 pb-7 pt-1">
+        <Link
+          href="/overview"
+          onClick={onNavigate}
+          className="flex items-center gap-2.5 rounded-full"
+        >
+          <SonarMark className="h-7 w-7 text-accent" />
+          <span className="text-[19px] font-semibold leading-none tracking-[-0.02em] text-ink">
+            DataSonar
+          </span>
+        </Link>
+        {onNavigate && (
+          <button
+            type="button"
+            onClick={onNavigate}
+            aria-label="Close navigation"
+            className="flex h-8 w-8 items-center justify-center rounded-full text-ink-secondary transition-colors hover:bg-raised hover:text-ink lg:hidden"
+          >
+            <X className="h-4 w-4" aria-hidden="true" />
+          </button>
+        )}
+      </div>
 
-        {/* Main Navigation */}
-        <nav className="flex-1 flex flex-col gap-1">
+      <div className="flex flex-1 flex-col overflow-y-auto">
+        <p className="mb-2 px-3.5 text-xs font-medium text-ink-muted">Monitor</p>
+        <nav className="flex flex-col gap-1" aria-label="Main navigation">
           {navItems.map((item) => {
-            const isActive = pathname === item.href || (item.href !== '/' && pathname.startsWith(item.href));
+            const isActive =
+              pathname === item.href || pathname.startsWith(`${item.href}/`);
             const Icon = item.icon as LucideIcon;
             return (
-              <Link 
+              <Link
                 key={item.href}
                 href={item.href}
-                className={isActive 
-                  ? "flex items-center gap-3 px-3 py-2 text-[#85adff] bg-surface-container font-semibold rounded-md active:scale-[0.98] transition-all"
-                  : "flex items-center gap-3 px-3 py-2 text-on-surface-variant hover:text-[#f9f5f8] hover:bg-surface-container-low transition-colors duration-200 active:scale-[0.98]"}
+                onClick={onNavigate}
+                aria-current={isActive ? 'page' : undefined}
+                className={cn(
+                  'flex h-10 items-center gap-3 rounded-full px-3.5 text-sm transition-colors active:scale-[0.98]',
+                  isActive
+                    ? 'bg-raised font-medium text-ink'
+                    : 'text-ink-secondary hover:bg-raised/70 hover:text-ink'
+                )}
               >
-                <Icon className={isActive ? 'h-5 w-5 text-[#85adff]' : 'h-5 w-5'} aria-hidden="true" />
+                <Icon
+                  className={cn(
+                    'h-[18px] w-[18px] shrink-0',
+                    isActive ? 'text-accent' : 'text-ink-muted'
+                  )}
+                  aria-hidden="true"
+                />
                 <span>{item.name}</span>
               </Link>
-            )
+            );
           })}
         </nav>
 
-        {/* Footer Navigation */}
-        <div className="mt-auto flex flex-col gap-1 pt-4 border-t border-outline-variant/10">
-          <Link href="/profile" className="flex items-center gap-3 px-3 py-2 text-on-surface-variant hover:text-[#f9f5f8] hover:bg-surface-container-low transition-colors duration-200">
-            <CircleUserRound className="h-5 w-5" aria-hidden="true" />
-            <span>Profile</span>
-          </Link>
-          <button className="w-full flex items-center gap-3 px-3 py-2 text-on-surface-variant hover:text-[#f9f5f8] hover:bg-surface-container-low transition-colors duration-200">
-            <LogOut className="h-5 w-5" aria-hidden="true" />
-            <span>Logout</span>
-          </button>
-        </div>
+        <Link
+          href="/"
+          onClick={onNavigate}
+          className="mt-auto flex h-10 items-center gap-3 rounded-full px-3.5 text-sm text-ink-secondary transition-colors hover:bg-raised/70 hover:text-ink"
+        >
+          <ArrowLeft className="h-[18px] w-[18px] shrink-0 text-ink-muted" aria-hidden="true" />
+          Back to site
+        </Link>
       </div>
-    </aside>
+    </>
+  );
+}
+
+export function Sidebar() {
+  const sidebarOpen = useUiStore((state) => state.sidebarOpen);
+  const setSidebarOpen = useUiStore((state) => state.setSidebarOpen);
+
+  return (
+    <>
+      <aside className="fixed inset-y-0 left-0 z-40 hidden w-64 flex-col border-r border-line bg-surface px-4 py-5 lg:flex">
+        <SidebarContent />
+      </aside>
+
+      {sidebarOpen && (
+        <div className="fixed inset-0 z-50 lg:hidden">
+          <button
+            type="button"
+            aria-label="Close navigation"
+            className="motion-scrim absolute inset-0 bg-black/50"
+            onClick={() => setSidebarOpen(false)}
+          />
+          <aside className="motion-drawer absolute inset-y-0 left-0 flex w-64 flex-col border-r border-line bg-surface px-4 py-5">
+            <SidebarContent onNavigate={() => setSidebarOpen(false)} />
+          </aside>
+        </div>
+      )}
+    </>
   );
 }
