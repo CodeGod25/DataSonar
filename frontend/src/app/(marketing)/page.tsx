@@ -9,10 +9,10 @@ import {
   Check,
   ChevronDown,
   FileCode2,
-  Gauge,
   GitBranch,
   LayoutDashboard,
   ShieldCheck,
+  Webhook,
 } from 'lucide-react';
 
 const delay = (ms: number) => ({ '--ds-delay': `${ms}ms` }) as CSSProperties;
@@ -74,9 +74,9 @@ const compactFeatures = [
     copy: 'Track every source, its status, event count, and latest quality score.',
   },
   {
-    icon: Gauge,
-    title: 'Resource telemetry',
-    copy: 'Keep an eye on CPU, memory, and backlog for each pipeline.',
+    icon: Webhook,
+    title: 'API ingestion',
+    copy: 'Send events with one HTTP call, or batch up to 100 at a time.',
   },
 ];
 
@@ -128,7 +128,7 @@ const faqs = [
   {
     question: 'Does the console use live data?',
     answer:
-      'This preview runs on a sample dataset so you can explore every screen without a backend.',
+      'Yes. The console reads live data from the DataSonar API. The preview on this page shows example figures.',
   },
 ];
 
@@ -479,11 +479,11 @@ export default function LandingPage() {
               <div>
                 <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-lime">Inside the console</p>
                 <h2 className="mt-3 max-w-lg text-3xl font-semibold tracking-[-0.03em] text-panel-ink sm:text-4xl">
-                  Proof in the numbers.
+                  A look inside the console.
                 </h2>
               </div>
               <p className="max-w-xs text-sm leading-relaxed text-panel-ink/60">
-                A snapshot of the sample cluster shown in the console preview above.
+                Example figures from the preview above. Your own pipelines fill these cards.
               </p>
             </div>
             <dl className="mt-10 grid grid-cols-2 gap-x-6 gap-y-10 lg:grid-cols-4">

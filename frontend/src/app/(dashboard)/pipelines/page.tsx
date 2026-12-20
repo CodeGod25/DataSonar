@@ -8,12 +8,14 @@ import {
   ChevronRight,
   Cloud,
   Database,
+  Plus,
   Radio,
   RefreshCw,
   Search,
 } from 'lucide-react';
 import { PageContainer, PageError, PageHeader, PageLoading } from '@/components/layout/Page';
 import { usePipelines } from '@/hooks/useDashboardData';
+import { canEditPipelines, useAuth } from '@/hooks/useAuth';
 import {
   cn,
   formatCount,
@@ -40,6 +42,7 @@ function qualityBarClass(score: number) {
 
 export default function PipelinesPage() {
   const { data: pipelines, isLoading, error, isFetching, refetch } = usePipelines();
+  const { user } = useAuth();
   const [filterSource, setFilterSource] = useState('All');
   const [query, setQuery] = useState('');
   const [page, setPage] = useState(1);
@@ -112,6 +115,16 @@ export default function PipelinesPage() {
             aria-hidden="true"
           />
         </div>
+
+        {canEditPipelines(user?.role) && (
+          <Link
+            href="/pipelines/new"
+            className="inline-flex h-10 items-center gap-2 rounded-full border border-ink/15 bg-surface px-4 text-sm font-medium text-ink transition-colors hover:border-ink/30 active:scale-[0.98]"
+          >
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            New pipeline
+          </Link>
+        )}
 
         <button
           type="button"

@@ -73,6 +73,31 @@ export class RabbitMQConsumer {
     });
   }
 
+  /**
+   * Republish a failed message after a delay with an increased retry count.
+   * This avoids a tight requeue loop when a destination is down.
+   */
+  scheduleRetry(message: ConsumeMessage, delayMs: number, nextRetryCount: number): void {
+    setTimeout(() => {
+      if (this.isShuttingDown || !this.channel) {
+        return;
+      }
+      const headers = {
+        ...(message.properties.headers ?? {}),
+        'x-retry-count': nextRetryCount,
+      };
+      try {
+        this.channel.sendToQueue(this.queue, message.content, {
+          persistent: true,
+          contentType: message.properties.contentType,
+          headers,
+        });
+      } catch {
+        // Connection closed while the retry was pending. The message is acked.
+      }
+    }, Math.max(0, delayMs));
+  }
+
   async disconnect(): Promise<void> {
     this.isShuttingDown = true;
 

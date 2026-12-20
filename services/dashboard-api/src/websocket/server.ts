@@ -1,5 +1,6 @@
 import { WebSocketServer, WebSocket } from 'ws';
 import { config } from '../config';
+import { verifyJwt } from '../middleware/auth';
 import { logger } from '../utils/logger';
 import { startRealtimeBridge, stopRealtimeBridge } from './kafka-bridge';
 
@@ -8,7 +9,15 @@ let wss: WebSocketServer;
 export function startWebSocketServer(): WebSocketServer {
   wss = new WebSocketServer({ port: config.service.wsPort });
 
-  wss.on('connection', (ws) => {
+  wss.on('connection', (ws, req) => {
+    const url = new URL(req.url ?? '/', 'http://localhost');
+    const token = url.searchParams.get('token');
+    if (!token || !verifyJwt(token)) {
+      logger.warn('WebSocket connection rejected: missing or invalid token');
+      ws.close(1008, 'Unauthorized');
+      return;
+    }
+
     logger.info('WebSocket client connected', { clients: wss.clients.size });
 
     ws.on('close', () => {

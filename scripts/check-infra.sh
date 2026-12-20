@@ -35,14 +35,8 @@ check_service "MongoDB      (localhost:27017)" "docker exec datasonar-mongodb mo
 check_service "Redis        (localhost:6379)" "docker exec datasonar-redis redis-cli -a datasonar_secret ping"
 
 echo ""
-echo "📦 Storage:"
-check_service "MinIO        (localhost:9000)" "curl -s -o /dev/null -w '%{http_code}' http://localhost:9000/minio/health/live | grep -q 200"
-check_service "MinIO UI     (localhost:9001)" "curl -s -o /dev/null -w '%{http_code}' http://localhost:9001 | grep -q 200"
-
-echo ""
 echo "========================================="
 echo "🌐 Access URLs:"
 echo "  Kafka UI:      http://localhost:8090"
 echo "  RabbitMQ UI:   http://localhost:15672  (datasonar / datasonar_secret)"
-echo "  MinIO Console: http://localhost:9001   (datasonar / datasonar_secret)"
 echo "========================================="

@@ -18,6 +18,7 @@ The system is split into multiple independent services, robust infrastructure ba
         *   Validates the structure of the incoming data against known schemas.
         *   If valid, publishes the event to the `datasonar.raw-events` Kafka topic.
         *   If invalid, responds with a 400 (if synchronous) alongside validation errors, and routes the bad payload to the `datasonar.dead-letter` Kafka topic.
+        *   When `INGESTION_REQUIRE_API_KEY=true`, checks the `X-Api-Key` header against the gateway before accepting an event.
 
 *   **Quality Engine (`/services/quality-engine`)**
     *   **Role:** Processes raw data to compute data quality metrics.
@@ -30,40 +31,42 @@ The system is split into multiple independent services, robust infrastructure ba
 
 *   **Anomaly Detector (`/services/anomaly-detector`)**
     *   **Role:** The ML intelligence layer that flags unusual behavior.
-    *   **Tech Stack:** Python, Scikit-Learn/PyTorch (ML), Kafka-Python, RabbitMQ (Pika), MinIO client.
+    *   **Tech Stack:** Python, Scikit-Learn/PyTorch (ML), Kafka-Python, RabbitMQ (Pika), local model storage.
     *   **Responsibilities:**
-        *   Listens to quality score data or raw events.
-        *   Fetches pre-trained machine learning models from MinIO (S3-compatible storage) using the `ml-models` bucket.
+        *   Consumes quality scores from the `datasonar.quality-scores` Kafka topic.
+        *   Loads and saves models on the local filesystem (`LocalModelStorage`). No object storage service is used.
         *   Evaluates metrics over time to detect anomalies (e.g., sudden drop in record counts, spike in null values).
         *   When an anomaly is confirmed, it stores the anomaly record in MongoDB (`anomalies` collection).
         *   Publishes an alert event to RabbitMQ on the `alerts.exchange` exchange with the routing key `alert.anomaly.detected`.
 
 *   **Alert Service (`/services/alert-service`)**
     *   **Role:** Notification dispatcher and deduplicator.
-    *   **Tech Stack:** Node.js, RabbitMQ, Redis.
+    *   **Tech Stack:** Node.js, RabbitMQ, Redis, PostgreSQL.
     *   **Responsibilities:**
         *   Consumes message events from the RabbitMQ `alerts.anomaly.queue`.
-        *   Uses Redis to deduplicate alerts (employing a TTL, e.g., 900 seconds) so users aren't spammed with the same anomaly multiple times in a short window.
-        *   Dispatches notifications to external channels like Slack, Webhooks, or SMTP.
+        *   Reads active alert rules from the `alert_configs` table in Postgres and matches severity and source.
+        *   Uses Redis to deduplicate alerts per rule, with the rule cooldown (default 15 minutes) started only after a successful send.
+        *   Dispatches notifications through Email (SMTP), Slack incoming webhooks, or HTTP webhooks.
+        *   Retries failed sends with a growing delay (3 tries by default), then moves the message to the dead letter queue.
+        *   Stores each attempt (`SENT`, `FAILED`, `SUPPRESSED`) in the `alert_deliveries` table. The Delivery log page reads it through the Gateway.
 
 *   **Dashboard API (`/services/dashboard-api`)**
     *   **Role:** Serves the frontend Next.js app and handles real-time updates.
     *   **Tech Stack:** Node.js, Express, Prisma (ORM for Postgres), Mongoose, WebSockets.
     *   **Responsibilities:**
-        *   Provides REST/GraphQL endpoints for the frontend to query historical data, quality scores, and system configuration.
+        *   Provides REST endpoints for the frontend to query historical data, quality scores, and system configuration. API calls and WebSocket connections need a gateway JWT.
         *   Queries both PostgreSQL (relational configs, user data) and MongoDB (timeseries quality metrics, anomaly records).
         *   Maintains a WebSocket connection (`ws://`) to broadcast live events, anomalies, and ingestion statistics directly to the frontend.
 
 *   **API Gateway (`/services/gateway`)** *(If active)*
     *   **Role:** Central routing and unified access point.
-    *   **Responsibilities:** Handles routing, authentication, and rate-limiting before requests reach the internal microservices.
+    *   **Responsibilities:** Handles routing, JWT authentication, role checks (`ADMIN`, `EDITOR`, `VIEWER`), API keys, rate limiting, admin user management, and the audit log. Audit entries are written for sign-ins and changes to pipelines, alert rules, API keys, and users.
 
 ### 1.2 Frontend (`/frontend`)
 *   **Tech Stack:** Next.js (React), Tailwind CSS.
 *   **Responsibilities:** 
     *   Provides an interactive UI summarizing data health.
     *   Consumes the REST API and subscribes to WebSockets for real-time dashboards (pipelines, alerts, anomalies).
-    *   Includes generated prototype UI concepts via Stitch (`/frontend/stitch_assets/`) for rapid iteration of screens like API Health Status and Mock Data Controls.
 
 ---
 
@@ -82,8 +85,6 @@ The system heavily relies on various stateful backends deployed via Docker/Kuber
     *   **Purpose:** Relational database mapping out system configurations, pipeline definitions, and user data.
 *   **Redis:**
     *   **Purpose:** In-memory key-value store utilized primarily for fast alert deduplication (TTL rate-limiting) and session caching.
-*   **MinIO:**
-    *   **Purpose:** S3-compatible object storage. Used to store and version machine learning models (`ml-models` bucket) and potentially large file reports (`reports`).
 
 ---
 
@@ -102,16 +103,16 @@ The system heavily relies on various stateful backends deployed via Docker/Kuber
 
 ### Phase 3: Anomaly Detection
 6.  **Anomaly Detector** processes the incoming scores/events.
-7.  It pulls its current ML algorithm state from **MinIO**.
+7.  It loads its current ML model state from local storage (`LocalModelStorage`).
 8.  If the new score deviates significantly from historical predictions, it flags an anomaly.
 9.  The anomaly is written to MongoDB contextually.
 10. An event payload is pushed to **RabbitMQ** mapping to `alert.anomaly.detected`.
 
 ### Phase 4: Alerting & Deduplication
 11. **Alert Service** picks up the message from RabbitMQ.
-12. It checks **Redis**: "Have I sent an alert for this specific pipeline's anomaly in the last 15 minutes?"
-    *   If **Yes**: The message is discarded (deduplicated).
-    *   If **No**: It registers the alert in Redis with a 15-minute TTL, then makes external HTTP calls to Slack/Webhooks.
+12. It checks each active rule in **Postgres** and checks **Redis**: "Did this rule already send this alert inside its cooldown?"
+    *   If **Yes**: The attempt is logged as `SUPPRESSED`.
+    *   If **No**: It sends through the rule channel (Email, Slack, or Webhook), starts the cooldown only after a successful send, and logs `SENT` or `FAILED`. Failed messages are retried with a delay and then sent to the dead letter queue.
 
 ### Phase 5: Consumption & Visualization (The User Loop)
 13. Meanwhile, the **Dashboard API** monitors databases and/or message queues.

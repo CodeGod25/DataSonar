@@ -1,6 +1,7 @@
 import { Sidebar } from '@/components/layout/Sidebar';
 import { Header } from '@/components/layout/Header';
 import { QueryProvider } from '@/components/providers/QueryProvider';
+import { AuthGuard } from '@/components/auth/AuthGuard';
 
 export default function DashboardLayout({
   children,
@@ -13,7 +14,7 @@ export default function DashboardLayout({
         <Sidebar />
         <Header />
         <main className="min-h-screen bg-canvas pt-16 lg:ml-64">
-          {children}
+          <AuthGuard>{children}</AuthGuard>
         </main>
       </div>
     </QueryProvider>

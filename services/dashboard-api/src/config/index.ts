@@ -19,9 +19,32 @@ const envSchema = z.object({
   KAFKA_TOPIC_QUALITY_SCORED: z.string().default('datasonar.quality-scores'),
   KAFKA_TOPIC_ANOMALIES: z.string().default('datasonar.anomalies'),
   KAFKA_TOPIC_ALERTS: z.string().default('datasonar.alerts'),
+  JWT_SECRET: z.string().default('your-super-secret-jwt-key-change-this-in-production'),
 });
 
-const env = envSchema.parse(process.env);
+const INSECURE_JWT_SECRETS = new Set([
+  'your-super-secret-jwt-key-change-this-in-production',
+  'dev-secret-change-in-production',
+  'change-me-in-production',
+]);
+
+const env = envSchema
+  .superRefine((values, ctx) => {
+    if (values.NODE_ENV !== 'production') return;
+    if (
+      !process.env.JWT_SECRET ||
+      INSECURE_JWT_SECRETS.has(values.JWT_SECRET) ||
+      values.JWT_SECRET.length < 16
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['JWT_SECRET'],
+        message:
+          'JWT_SECRET must be set to a strong value in production (16+ characters, not a default placeholder).',
+      });
+    }
+  })
+  .parse(process.env);
 
 export const config = {
   service: {
@@ -47,6 +70,9 @@ export const config = {
   },
   cors: {
     origin: env.CORS_ORIGIN,
+  },
+  auth: {
+    jwtSecret: env.JWT_SECRET,
   },
   websocketBridge: {
     mode: env.DASHBOARD_WS_BRIDGE_MODE,

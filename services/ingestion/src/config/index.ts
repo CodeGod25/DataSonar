@@ -4,11 +4,35 @@ import path from 'path';
 // Load .env from project root
 dotenv.config({ path: path.resolve(__dirname, '../../../../.env') });
 
+const nodeEnv = process.env.NODE_ENV || 'development';
+const INSECURE_SECRETS = new Set([
+  'datasonar-internal-token',
+  'change-me-in-production',
+  'dev-secret-change-in-production',
+]);
+
+const internalToken = process.env.INTERNAL_API_TOKEN || 'datasonar-internal-token';
+if (
+  nodeEnv === 'production' &&
+  (!process.env.INTERNAL_API_TOKEN || INSECURE_SECRETS.has(internalToken) || internalToken.length < 16)
+) {
+  throw new Error(
+    'INTERNAL_API_TOKEN must be set to a strong value in production (16+ characters, not a default placeholder).'
+  );
+}
+
+const requireApiKey = ['1', 'true', 'yes', 'on'].includes(
+  String(process.env.INGESTION_REQUIRE_API_KEY || 'false').toLowerCase()
+);
+if (nodeEnv === 'production' && !requireApiKey) {
+  throw new Error('INGESTION_REQUIRE_API_KEY must be true in production.');
+}
+
 export const config = {
   service: {
     name: 'datasonar-ingestion',
     port: parseInt(process.env.INGESTION_PORT || '3001', 10),
-    env: process.env.NODE_ENV || 'development',
+    env: nodeEnv,
   },
   kafka: {
     brokers: (process.env.KAFKA_BROKERS || 'localhost:9092').split(','),
@@ -31,10 +55,20 @@ export const config = {
       'mongodb://datasonar:datasonar_secret@localhost:27018/datasonar?authSource=admin',
     mongoDbName: process.env.INGESTION_TELEMETRY_MONGODB_DB_NAME || 'datasonar',
   },
+  auth: {
+    requireApiKey,
+    gatewayUrl: process.env.GATEWAY_URL || 'http://localhost:3100',
+    internalToken,
+  },
   // Optional metrics configuration
   metrics: {
     enabled: ['1', 'true', 'yes', 'on'].includes(
       String(process.env.INGESTION_METRICS_ENABLED || 'true').toLowerCase()
+    ),
+  },
+  preprocessing: {
+    explainerEnabled: ['1', 'true', 'yes', 'on'].includes(
+      String(process.env.INGESTION_PREPROCESSING_EXPLAINER_ENABLED || 'true').toLowerCase()
     ),
   },
 } as const;

@@ -1,0 +1,44 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: datasonar-config
+  labels:
+    app.kubernetes.io/part-of: datasonar
+data:
+  NODE_ENV: "production"
+  LOG_LEVEL: "info"
+  # Local dev host default. Staging and prod overlays patch these URLs.
+  CORS_ORIGIN: "http://datasonar.local"
+  KAFKA_BROKERS: "kafka:9092"
+  KAFKA_RAW_EVENTS_TOPIC: "datasonar.raw-events"
+  KAFKA_OUTPUT_TOPIC: "datasonar.quality-scores"
+  KAFKA_TOPIC_QUALITY_SCORED: "datasonar.quality-scores"
+  KAFKA_TOPIC_ANOMALIES: "datasonar.anomalies"
+  KAFKA_CONSUMER_GROUP: "anomaly-detector-group"
+  MONGODB_DB_NAME: "datasonar"
+  MONGODB_COLLECTION: "quality_reports"
+  REDIS_HOST: "redis"
+  REDIS_PORT: "6379"
+  RABBITMQ_EXCHANGE: "alerts.exchange"
+  RABBITMQ_ROUTING_KEY: "alert.anomaly.detected"
+  RABBITMQ_QUEUE_ALERTS: "alerts.anomaly.queue"
+  RABBITMQ_DLQ: "alerts.anomaly.dlq"
+  DEDUP_TTL_SECONDS: "900"
+  INGESTION_SERVICE_URL: "http://ingestion:3001"
+  QUALITY_ENGINE_URL: "http://quality-engine:8000"
+  ANOMALY_DETECTOR_URL: "http://anomaly-detector:8002"
+  ALERT_SERVICE_URL: "http://alert-service:8003"
+  GATEWAY_URL: "http://gateway:3000"
+  FRONTEND_URL: "http://datasonar.local"
+  INGESTION_REQUIRE_API_KEY: "true"
+  SMTP_HOST: ""
+  SMTP_PORT: "1025"
+  SMTP_FROM: "no-reply@datasonar.local"
+  AUDIT_RETENTION_DAYS: "90"
+  DELIVERY_RETENTION_DAYS: "30"
+  ALERT_MAX_RETRIES: "3"
+  ALERT_RETRY_DELAY_MS: "2000"
+  NEXT_PUBLIC_GATEWAY_API_URL: "http://datasonar.local/api/v1"
+  NEXT_PUBLIC_INGESTION_API_URL: "http://datasonar.local/api/v1"
+  NEXT_PUBLIC_DASHBOARD_API_URL: "http://datasonar.local/api"
+  NEXT_PUBLIC_WS_URL: "ws://datasonar.local"

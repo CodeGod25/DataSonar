@@ -1,23 +1,74 @@
+import { AlertRule } from './infra/alertConfig.repository';
+import {
+  DeliveryLog,
+  DeliveryRecordInput,
+  DeliveryStatus,
+} from './infra/alertDelivery.repository';
 import { NotificationProvider } from './providers/provider.interface';
 import { alertSchema, AlertPayload } from './schemas/alert.schema';
 import { DedupService } from './services/dedup.service';
+import { ruleMatchesAlert } from './services/ruleMatcher.service';
+
+export interface AlertRuleSource {
+  listActiveRules(): Promise<AlertRule[]>;
+}
 
 export type ProcessResult = {
   ok: boolean;
   requeue: boolean;
   reason?: string;
+  delivered?: number;
+  suppressed?: number;
+  failed?: number;
 };
 
 export class MessageProcessor {
   private readonly dedupService: DedupService;
-  private readonly providerResolver: (payload: AlertPayload) => NotificationProvider[];
+  private readonly ruleSource: AlertRuleSource;
+  private readonly providerFor: (channel: AlertRule['channel']) => NotificationProvider;
+  private readonly deliveryLog?: DeliveryLog;
 
   constructor(
     dedupService: DedupService,
-    providerResolver: (payload: AlertPayload) => NotificationProvider[],
+    ruleSource: AlertRuleSource,
+    providerFor: (channel: AlertRule['channel']) => NotificationProvider,
+    deliveryLog?: DeliveryLog
   ) {
     this.dedupService = dedupService;
-    this.providerResolver = providerResolver;
+    this.ruleSource = ruleSource;
+    this.providerFor = providerFor;
+    this.deliveryLog = deliveryLog;
+  }
+
+  private async record(
+    alert: AlertPayload,
+    rule: AlertRule,
+    status: DeliveryStatus,
+    error?: string
+  ): Promise<void> {
+    if (!this.deliveryLog) {
+      return;
+    }
+    const entry: DeliveryRecordInput = {
+      ruleId: rule.id,
+      ruleName: rule.name,
+      channel: rule.channel,
+      destination: rule.destination,
+      alertId: alert.event_id,
+      sourceId: alert.source_id,
+      pipelineId: alert.pipeline_id,
+      severity: alert.severity.toUpperCase(),
+      anomalyTypes: alert.anomaly_types,
+      summary: alert.summary,
+      qualityScore: alert.quality_score,
+      status,
+      error: error ?? null,
+    };
+    try {
+      await this.deliveryLog.record(entry);
+    } catch {
+      // Delivery logging must not block alert delivery.
+    }
   }
 
   async processRaw(payload: unknown): Promise<ProcessResult> {
@@ -27,25 +78,72 @@ export class MessageProcessor {
     }
 
     const alert = parsed.data;
-    const dedup = await this.dedupService.shouldSend(alert);
-    if (!dedup.allow) {
-      return { ok: true, requeue: false, reason: 'deduplicated' };
-    }
 
-    const providers = this.providerResolver(alert);
-    if (providers.length === 0) {
-      return { ok: false, requeue: false, reason: 'no_providers' };
-    }
-
+    let rules: AlertRule[];
     try {
-      const responses = await Promise.all(providers.map((provider) => provider.send(alert)));
-      const anySent = responses.some((sent) => sent);
-      if (!anySent) {
-        return { ok: false, requeue: false, reason: 'no_provider_active' };
-      }
-      return { ok: true, requeue: false };
+      rules = await this.ruleSource.listActiveRules();
     } catch {
-      return { ok: false, requeue: true, reason: 'provider_error' };
+      return { ok: false, requeue: true, reason: 'rule_source_error' };
     }
+
+    const matchingRules = rules.filter((rule) => ruleMatchesAlert(rule, alert));
+    if (matchingRules.length === 0) {
+      return {
+        ok: true,
+        requeue: false,
+        reason: 'no_matching_rules',
+        delivered: 0,
+        suppressed: 0,
+        failed: 0,
+      };
+    }
+
+    let delivered = 0;
+    let suppressed = 0;
+    let failed = 0;
+
+    for (const rule of matchingRules) {
+      const dedup = await this.dedupService.check(alert, rule.id);
+      if (!dedup.allow) {
+        suppressed += 1;
+        await this.record(alert, rule, 'SUPPRESSED');
+        continue;
+      }
+
+      try {
+        const provider = this.providerFor(rule.channel);
+        const sent = await provider.send(alert, rule.destination);
+        if (!sent) {
+          failed += 1;
+          await this.record(alert, rule, 'FAILED', 'Provider returned false');
+          continue;
+        }
+        await this.dedupService.markSent(
+          rule.id,
+          dedup.signature,
+          rule.cooldownMinutes * 60
+        );
+        delivered += 1;
+        await this.record(alert, rule, 'SENT');
+      } catch (error) {
+        failed += 1;
+        const message = error instanceof Error ? error.message : 'Delivery failed';
+        await this.record(alert, rule, 'FAILED', message);
+      }
+    }
+
+    if (failed > 0) {
+      // Retry so failed rules can send. Rules already sent are deduplicated on retry.
+      return {
+        ok: delivered > 0,
+        requeue: true,
+        reason: 'delivery_failed',
+        delivered,
+        suppressed,
+        failed,
+      };
+    }
+
+    return { ok: true, requeue: false, delivered, suppressed, failed: 0 };
   }
 }

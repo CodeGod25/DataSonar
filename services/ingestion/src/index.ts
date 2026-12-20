@@ -6,9 +6,11 @@ import { KafkaProducerService } from './producers/kafka.producer';
 import { createIngestionRoutes } from './routes/ingestion.routes';
 import { IngestionController } from './controllers/ingestion.controller';
 import { DemoTelemetryService } from './services/demoTelemetry.service';
+import { MetricsRegistry, metricsHandler, metricsMiddleware } from './utils/metrics';
 
 async function main(): Promise<void> {
   const app = express();
+  const metrics = new MetricsRegistry(config.service.name);
 
   // Middleware
   app.use(cors());
@@ -23,6 +25,9 @@ async function main(): Promise<void> {
     });
     next();
   });
+
+  app.use(metricsMiddleware(metrics));
+  app.get('/metrics', metricsHandler(metrics));
 
   // Initialize Kafka producer
   const kafkaProducer = new KafkaProducerService();

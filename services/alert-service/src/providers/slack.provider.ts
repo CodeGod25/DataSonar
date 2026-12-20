@@ -4,16 +4,12 @@ import { AlertPayload } from '../schemas/alert.schema';
 import { NotificationProvider } from './provider.interface';
 
 export class SlackProvider implements NotificationProvider {
-  private readonly webhookUrl?: string;
-
-  constructor(webhookUrl?: string) {
-    this.webhookUrl = webhookUrl;
-  }
-
-  async send(alert: AlertPayload): Promise<boolean> {
-    if (!this.webhookUrl) {
-      return false;
+  async send(alert: AlertPayload, webhookUrl: string): Promise<boolean> {
+    if (!webhookUrl) {
+      throw new Error('Slack destination is empty');
     }
+
+    const text = `DataSonar Alert: ${alert.severity.toUpperCase()} on ${alert.source_id} - ${alert.summary}`;
 
     const blocks = [
       {
@@ -41,7 +37,7 @@ export class SlackProvider implements NotificationProvider {
       },
     ];
 
-    await axios.post(this.webhookUrl, { blocks });
+    await axios.post(webhookUrl, { text, blocks }, { timeout: 10000 });
     return true;
   }
 }

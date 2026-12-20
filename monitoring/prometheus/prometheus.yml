@@ -1,0 +1,43 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: prometheus
+    static_configs:
+      - targets: ["localhost:9090"]
+
+  - job_name: datasonar-gateway
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["gateway:3000"]
+        labels:
+          service: gateway
+
+  - job_name: datasonar-dashboard-api
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["dashboard-api:4001"]
+        labels:
+          service: dashboard-api
+
+  - job_name: datasonar-ingestion
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["ingestion:3001"]
+        labels:
+          service: ingestion
+
+  - job_name: datasonar-alert-service
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["alert-service:8003"]
+        labels:
+          service: alert-service
+
+  - job_name: datasonar-quality-engine
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["quality-engine:8000"]
+        labels:
+          service: quality-engine

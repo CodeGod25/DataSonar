@@ -24,8 +24,8 @@ export async function getOverviewMetrics(): Promise<OverviewMetrics> {
 
   const db = getMongo();
 
-  // Aggregate quality scores
-  const qualityScores = db.collection('quality_scores');
+  // Aggregate quality reports produced by the quality engine
+  const qualityScores = db.collection('quality_reports');
   const anomalies = db.collection('anomalies');
   const alerts = db.collection('alerts');
 
@@ -38,16 +38,23 @@ export async function getOverviewMetrics(): Promise<OverviewMetrics> {
     recentAnomalies,
     topSourcesRaw,
   ] = await Promise.all([
-    qualityScores.countDocuments(),
     qualityScores.aggregate([
-      { $group: { _id: null, avgScore: { $avg: '$overallScore' } } },
+      {
+        $group: {
+          _id: null,
+          total: { $sum: { $ifNull: ['$record_count', 0] } },
+        },
+      },
+    ]).toArray(),
+    qualityScores.aggregate([
+      { $group: { _id: null, avgScore: { $avg: '$composite_score' } } },
     ]).toArray(),
     alerts.countDocuments({ status: { $in: ['active', 'unresolved'] } }),
     anomalies.countDocuments({
       detectedAt: { $gte: new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString() },
     }),
     qualityScores.find()
-      .sort({ timestamp: -1 })
+      .sort({ scored_at: -1 })
       .limit(24)
       .toArray(),
     anomalies.find()
@@ -57,8 +64,10 @@ export async function getOverviewMetrics(): Promise<OverviewMetrics> {
     qualityScores.aggregate([
       {
         $group: {
-          _id: '$sourceId',
-          volume: { $sum: { $ifNull: ['$eventVolume', 0] } },
+          _id: { $ifNull: ['$source_id', '$sourceId'] },
+          volume: {
+            $sum: { $ifNull: ['$record_count', { $ifNull: ['$eventVolume', 0] }] },
+          },
         },
       },
       { $sort: { volume: -1 } },
@@ -68,10 +77,10 @@ export async function getOverviewMetrics(): Promise<OverviewMetrics> {
 
   const recentScores = recentScoresRaw.reverse();
 
-  // Build time-series volume data from quality scores
+  // Build time-series volume data from quality reports
   const eventsOverTime = recentScores.map((s: any) => ({
-    timestamp: s.timestamp,
-    volume: s.eventVolume || 0,
+    timestamp: s.event_timestamp || s.timestamp,
+    volume: s.record_count ?? s.eventVolume ?? 0,
     isAnomaly: false,
   }));
 
@@ -84,13 +93,15 @@ export async function getOverviewMetrics(): Promise<OverviewMetrics> {
   }
 
   const qualityTrend = recentScores.map((s: any) => ({
-    timestamp: s.timestamp,
-    score: s.overallScore,
+    timestamp: s.event_timestamp || s.timestamp,
+    score: Number(((s.composite_score ?? 0) * 100).toFixed(2)),
   }));
 
+  const avgComposite = avgQualityResult[0]?.avgScore ?? 0;
+
   const result: OverviewMetrics = {
-    totalEvents: totalEventsResult || 0,
-    avgQualityScore: avgQualityResult[0]?.avgScore || 0,
+    totalEvents: totalEventsResult[0]?.total ?? 0,
+    avgQualityScore: Number((avgComposite * 100).toFixed(2)),
     activeAlerts: activeAlertsCount,
     anomaliesDetected: anomalyCount,
     eventsOverTime,

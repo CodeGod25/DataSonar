@@ -56,34 +56,11 @@ export class DemoTelemetryService {
 
     try {
       const db = this.client.db(config.telemetry.mongoDbName);
-      const qualityScores = db.collection('quality_scores');
       const pipelineSnapshots = db.collection('pipeline_snapshots');
 
-      const timestamp = event.timestamp;
-      const overallScore = 98; // Placeholder - would come from quality engine
       const eventVolume = event.data.recordCount;
 
-      await qualityScores.insertOne({
-        eventId: event.eventId,
-        sourceId: event.sourceId,
-        sourceName: event.sourceName,
-        sourceType: event.sourceType,
-        timestamp,
-        receivedAt: event.receivedAt,
-        eventVolume,
-        overallScore,
-        scores: {
-          accuracy: 98,
-          completeness: 99,
-          consistency: 97,
-          timeliness: 99,
-          validity: 99,
-          uniqueness: 96,
-        },
-        // Add preprocessing summary
-        preprocessingSummary: this.preprocessingExplainer.getSummary()
-      });
-
+      // Quality scores come from the Quality Engine. Ingestion only tracks the pipeline snapshot.
       await pipelineSnapshots.updateOne(
         { sourceId: event.sourceId },
         {
@@ -95,7 +72,6 @@ export class DemoTelemetryService {
           },
           $set: {
             lastEventAt: event.receivedAt,
-            latestQualityScore: overallScore,
             status: 'ACTIVE',
           },
           $inc: {
@@ -124,6 +100,7 @@ export class DemoTelemetryService {
       const db = this.client.db(config.telemetry.mongoDbName);
       const alerts = db.collection('alerts');
       const anomalies = db.collection('anomalies');
+      const deadLetters = db.collection('dead_letter_events');
       const pipelineSnapshots = db.collection('pipeline_snapshots');
       const qualityScores = db.collection('quality_scores');
 
@@ -192,6 +169,20 @@ export class DemoTelemetryService {
         ? errors.map((issue) => `${issue.field}: ${issue.message}`).join('; ')
         : 'Validation failed';
 
+      await deadLetters.insertOne({
+        receivedAt: now,
+        sourceId,
+        sourceName,
+        sourceType,
+        eventId:
+          payload && typeof (payload as Record<string, unknown>).eventId === 'string'
+            ? (payload as Record<string, unknown>).eventId
+            : null,
+        sourceIp: sourceIp || 'unknown',
+        errors: errors.map((issue) => ({ field: issue.field, message: issue.message })),
+        payload: JSON.stringify(rawPayload ?? null),
+      });
+
       await alerts.insertOne({
         sourceId,
         pipelineId: sourceId,
@@ -245,6 +236,27 @@ export class DemoTelemetryService {
       logger.warn('Failed to persist rejected event telemetry', {
         error,
       });
+    }
+  }
+
+  async listRejectedEvents(limit = 50): Promise<Array<Record<string, unknown>>> {
+    if (!this.connected || !this.client) {
+      return [];
+    }
+
+    try {
+      const db = this.client.db(config.telemetry.mongoDbName);
+      const safeLimit = Math.min(Math.max(limit, 1), 200);
+      const docs = await db
+        .collection('dead_letter_events')
+        .find({}, { projection: { _id: 0 } })
+        .sort({ receivedAt: -1 })
+        .limit(safeLimit)
+        .toArray();
+      return docs as Array<Record<string, unknown>>;
+    } catch (error) {
+      logger.warn('Failed to read dead letter events', { error });
+      return [];
     }
   }
 

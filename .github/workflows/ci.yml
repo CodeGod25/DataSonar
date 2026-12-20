@@ -108,3 +108,178 @@ jobs:
 
       - name: Build
         run: npm run build
+
+  # ============================================
+  # Alert Service
+  # ============================================
+  alert-service:
+    name: 🔔 Alert Service
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/alert-service
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: services/alert-service/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run tests
+        run: npm test
+
+      - name: Build
+        run: npm run build
+
+  # ============================================
+  # Dashboard API
+  # ============================================
+  dashboard-api:
+    name: 📊 Dashboard API
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/dashboard-api
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: services/dashboard-api/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run tests
+        run: npm test
+
+      - name: Build
+        run: npm run build
+
+  # ============================================
+  # Frontend
+  # ============================================
+  frontend:
+    name: 🖥️ Frontend
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run tests
+        run: npm test -- --ci
+
+      - name: Type check
+        run: npx tsc --noEmit
+
+  # ============================================
+  # Quality Engine (Python)
+  # ============================================
+  quality-engine:
+    name: 🧪 Quality Engine
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/quality-engine
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: services/quality-engine/requirements-dev.txt
+
+      - name: Install dependencies
+        run: pip install -r requirements-dev.txt
+
+      - name: Run tests
+        run: pytest
+
+  # ============================================
+  # Infra (Helm + Terraform + Kustomize)
+  # ============================================
+  infra-validate:
+    name: Infra Validate
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Helm
+        uses: azure/setup-helm@v4
+
+      - name: Lint Helm chart
+        run: |
+          helm lint infra/helm/datasonar --set secrets.create=false
+          helm template datasonar infra/helm/datasonar --set secrets.create=false > /dev/null
+          helm template datasonar infra/helm/datasonar --set secrets.create=false \
+            --set ingress.host=app.example.com --set ingress.tls.enabled=true > /dev/null
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+
+      - name: Format and validate Terraform
+        working-directory: infra/terraform
+        run: |
+          terraform fmt -check -recursive
+          terraform init -backend=false
+          terraform validate
+
+  # ============================================
+  # Anomaly Detector (Python)
+  # ============================================
+  anomaly-detector:
+    name: 🤖 Anomaly Detector
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/anomaly-detector
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: services/anomaly-detector/requirements-dev.txt
+
+      - name: Install dependencies
+        run: pip install -r requirements-dev.txt
+
+      - name: Run tests
+        run: pytest

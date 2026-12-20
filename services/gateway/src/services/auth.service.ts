@@ -3,6 +3,7 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { config } from '../config';
 import { logger } from '../utils/logger';
+import { sendPasswordResetEmail } from '../utils/mailer';
 import { RegisterInput, LoginInput } from '../schemas/auth.schema';
 
 const prisma = new PrismaClient();
@@ -174,6 +175,70 @@ export class AuthService {
     await this.createAuditLog(userId, 'UPDATE', 'user', userId, { field: 'password' });
 
     logger.info('Password changed', { userId });
+  }
+
+  /**
+   * Send a password reset link when the account exists. Never reveals
+   * whether the email is registered.
+   */
+  async requestPasswordReset(email: string): Promise<void> {
+    const user = await prisma.user.findUnique({ where: { email } });
+    if (!user || user.status !== 'ACTIVE') {
+      return;
+    }
+
+    const token = jwt.sign(
+      { userId: user.id, type: 'password-reset' },
+      this.resetSecret(user.passwordHash),
+      { expiresIn: '15m' } as jwt.SignOptions
+    );
+    const resetUrl = `${config.frontendUrl}/reset-password?token=${encodeURIComponent(token)}`;
+
+    try {
+      await sendPasswordResetEmail(user.email, resetUrl);
+      logger.info('Password reset email sent', { userId: user.id });
+    } catch (error) {
+      logger.error('Failed to send password reset email', { error, userId: user.id });
+    }
+  }
+
+  /**
+   * Set a new password from a valid reset token.
+   * The token is bound to the current password hash, so it stops working
+   * after the password changes.
+   */
+  async resetPassword(token: string, newPassword: string): Promise<void> {
+    const decoded = jwt.decode(token) as { userId?: string; type?: string } | string | null;
+    if (!decoded || typeof decoded === 'string' || !decoded.userId || decoded.type !== 'password-reset') {
+      throw new AppError('Invalid or expired reset token', 400);
+    }
+
+    const user = await prisma.user.findUnique({ where: { id: decoded.userId } });
+    if (!user) {
+      throw new AppError('Invalid or expired reset token', 400);
+    }
+
+    try {
+      jwt.verify(token, this.resetSecret(user.passwordHash));
+    } catch {
+      throw new AppError('Invalid or expired reset token', 400);
+    }
+
+    const passwordHash = await bcrypt.hash(newPassword, config.bcrypt.saltRounds);
+    await prisma.user.update({
+      where: { id: user.id },
+      data: { passwordHash },
+    });
+
+    await this.createAuditLog(user.id, 'UPDATE', 'user', user.id, {
+      field: 'password',
+      via: 'password_reset',
+    });
+    logger.info('Password reset completed', { userId: user.id });
+  }
+
+  private resetSecret(passwordHash: string): string {
+    return `${config.jwt.secret}:${passwordHash}`;
   }
 
   generateTokens(user: User): AuthTokens {

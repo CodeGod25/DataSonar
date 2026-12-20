@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import { PrismaClient, Pipeline } from '../generated/prisma/client';
 import { AppError } from '../services/auth.service';
+import { writeAuditLog } from '../services/audit.service';
 import { logger } from '../utils/logger';
 
 const prisma = new PrismaClient();
@@ -114,6 +115,16 @@ export class PipelineController {
         },
       });
 
+      await writeAuditLog({
+        userId: req.user!.userId,
+        action: 'CREATE',
+        resource: 'pipeline',
+        resourceId: pipeline.id,
+        details: { name: pipeline.name },
+        ipAddress: req.ip,
+        userAgent: req.get('user-agent'),
+      });
+
       logger.info('Pipeline created', {
         pipelineId: pipeline.id,
         name: pipeline.name,
@@ -162,6 +173,16 @@ export class PipelineController {
         data: req.body,
       });
 
+      await writeAuditLog({
+        userId: req.user!.userId,
+        action: 'UPDATE',
+        resource: 'pipeline',
+        resourceId: pipeline.id,
+        details: { fields: Object.keys(req.body ?? {}) },
+        ipAddress: req.ip,
+        userAgent: req.get('user-agent'),
+      });
+
       logger.info('Pipeline updated', {
         pipelineId: pipeline.id,
         updatedBy: req.user!.userId,
@@ -206,6 +227,16 @@ export class PipelineController {
 
       await prisma.pipeline.delete({
         where: { id },
+      });
+
+      await writeAuditLog({
+        userId: req.user!.userId,
+        action: 'DELETE',
+        resource: 'pipeline',
+        resourceId: id,
+        details: { name: existing.name },
+        ipAddress: req.ip,
+        userAgent: req.get('user-agent'),
       });
 
       logger.info('Pipeline deleted', {

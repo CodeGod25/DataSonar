@@ -1,0 +1,27 @@
+kubeconfig_path = "~/.kube/config"
+namespace       = "datasonar"
+environment     = "dev"
+image_tag       = "1.0.0"
+ingress_host    = "datasonar.local"
+# Leave empty to derive CORS and public URLs from ingress_host.
+cors_origin         = ""
+ingress_tls_enabled = false
+ingress_tls_secret  = "datasonar-tls"
+
+# Set real values with an untracked terraform.tfvars or TF_VAR_* env vars.
+# The placeholders below are rejected by the variable validation.
+jwt_secret        = "change-me-in-production"
+postgres_password = "datasonar_secret"
+mongo_password    = "datasonar_secret"
+redis_password    = "datasonar_secret"
+rabbitmq_password = "datasonar_secret"
+
+replicas = {
+  gateway          = 2
+  dashboard-api    = 2
+  ingestion        = 2
+  quality-engine   = 1
+  anomaly-detector = 1
+  alert-service    = 1
+  frontend         = 2
+}

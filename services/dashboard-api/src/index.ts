@@ -9,12 +9,15 @@ import { getRedis, disconnectRedis } from './db/redis';
 import { disconnectPrisma, getPrisma } from './db/prisma';
 import { startWebSocketServer, stopWebSocketServer } from './websocket/server';
 import { errorHandler } from './middleware/error';
+import { requireAuth } from './middleware/auth';
+import { MetricsRegistry, metricsHandler, metricsMiddleware } from './utils/metrics';
 import metricsRoutes from './routes/metrics.routes';
 import pipelinesRoutes from './routes/pipelines.routes';
 import alertsRoutes from './routes/alerts.routes';
 
 async function main(): Promise<void> {
   const app = express();
+  const metrics = new MetricsRegistry(config.service.name);
 
   // Middleware
   app.use(helmet());
@@ -23,6 +26,8 @@ async function main(): Promise<void> {
   app.use(morgan('combined', {
     stream: { write: (msg: string) => logger.info(msg.trim()) },
   }));
+  app.use(metricsMiddleware(metrics));
+  app.get('/metrics', metricsHandler(metrics));
 
   // Connect databases
   await connectMongo();
@@ -70,7 +75,8 @@ async function main(): Promise<void> {
     });
   });
 
-  // API Routes
+  // API Routes (JWT required, issued by the gateway)
+  app.use('/api', requireAuth);
   app.use('/api/metrics', metricsRoutes);
   app.use('/api/pipelines', pipelinesRoutes);
   app.use('/api/alerts', alertsRoutes);

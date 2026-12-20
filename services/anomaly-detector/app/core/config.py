@@ -13,6 +13,7 @@ class Settings:
 
     # â”€â”€ General â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     SERVICE_NAME: str = "datasonar-anomaly-detector"
+    SERVICE_PORT: int = field(default_factory=lambda: int(os.getenv("SERVICE_PORT", "8002")))
     LOG_LEVEL: str = "INFO"
     KAFKA_BROKERS: str = field(default_factory=lambda: os.getenv("KAFKA_BROKERS", "kafka:29092"))
     KAFKA_CONSUMER_GROUP: str = field(default_factory=lambda: os.getenv("KAFKA_CONSUMER_GROUP", "anomaly-detector-group"))
@@ -20,6 +21,13 @@ class Settings:
     RABBITMQ_URL: str = field(default_factory=lambda: os.getenv("RABBITMQ_URL", "amqp://datasonar:datasonar_secret@localhost:5672/datasonar"))
     RABBITMQ_EXCHANGE: str = field(default_factory=lambda: os.getenv("RABBITMQ_EXCHANGE", "alerts.exchange"))
     RABBITMQ_ROUTING_KEY: str = field(default_factory=lambda: os.getenv("RABBITMQ_ROUTING_KEY", "alert.anomaly.detected"))
+    MONGODB_URI: str = field(
+        default_factory=lambda: os.getenv(
+            "MONGODB_URI",
+            "mongodb://datasonar:datasonar_secret@mongodb:27017/datasonar?authSource=admin",
+        )
+    )
+    MONGODB_DB_NAME: str = field(default_factory=lambda: os.getenv("MONGODB_DB_NAME", "datasonar"))
 
     # â”€â”€ Model storage â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     MODEL_DIR: str = ""  # resolved in __post_init__

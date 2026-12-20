@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import { getAccessToken } from '@/lib/gateway';
 
 export interface AnomalyEvent {
   id: string;
@@ -25,7 +26,12 @@ export function useRealtimeAlerts() {
     }
 
     try {
-      ws = new WebSocket(wsUrl);
+      const token = getAccessToken();
+      const url = new URL(wsUrl);
+      if (token) {
+        url.searchParams.set('token', token);
+      }
+      ws = new WebSocket(url.toString());
 
       ws.onopen = () => {
         setConnected(true);

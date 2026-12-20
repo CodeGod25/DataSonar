@@ -5,6 +5,7 @@ dotenv.config();
 export type AppConfig = {
   serviceName: string;
   port: number;
+  databaseUrl: string;
   rabbitmqUrl: string;
   rabbitmqExchange: string;
   rabbitmqRoutingKey: string;
@@ -16,8 +17,30 @@ export type AppConfig = {
   dedupTtlSeconds: number;
   slackWebhookUrl?: string;
   smtpConnString?: string;
+  smtpFrom?: string;
   webhookUrl?: string;
+  serviceToken?: string;
+  deliveryRetentionDays: number;
+  maxRetries: number;
+  retryBaseDelayMs: number;
 };
+
+const nodeEnv = process.env.NODE_ENV ?? 'development';
+const INSECURE_SECRETS = new Set([
+  'change-me-in-production',
+  'datasonar-internal-alert-token',
+  'datasonar-internal-token',
+]);
+
+const serviceToken = process.env.ALERT_SERVICE_TOKEN;
+if (
+  nodeEnv === 'production' &&
+  (!serviceToken || INSECURE_SECRETS.has(serviceToken) || serviceToken.length < 16)
+) {
+  throw new Error(
+    'ALERT_SERVICE_TOKEN must be set to a strong value in production (16+ characters, not a default placeholder).'
+  );
+}
 
 const required = (value: string | undefined, key: string): string => {
   if (!value) {
@@ -29,6 +52,7 @@ const required = (value: string | undefined, key: string): string => {
 export const config: AppConfig = {
   serviceName: process.env.SERVICE_NAME ?? 'datasonar-alert-service',
   port: Number(process.env.SERVICE_PORT ?? 8003),
+  databaseUrl: required(process.env.DATABASE_URL, 'DATABASE_URL'),
   rabbitmqUrl: required(process.env.RABBITMQ_URL, 'RABBITMQ_URL'),
   rabbitmqExchange: process.env.RABBITMQ_EXCHANGE ?? 'alerts.exchange',
   rabbitmqRoutingKey: process.env.RABBITMQ_ROUTING_KEY ?? 'alert.anomaly.detected',
@@ -40,5 +64,10 @@ export const config: AppConfig = {
   dedupTtlSeconds: Number(process.env.DEDUP_TTL_SECONDS ?? 900),
   slackWebhookUrl: process.env.SLACK_WEBHOOK_URL,
   smtpConnString: process.env.SMTP_CONN_STRING,
+  smtpFrom: process.env.SMTP_FROM,
   webhookUrl: process.env.WEBHOOK_URL,
+  serviceToken,
+  deliveryRetentionDays: Number(process.env.DELIVERY_RETENTION_DAYS ?? 30),
+  maxRetries: Number(process.env.ALERT_MAX_RETRIES ?? 3),
+  retryBaseDelayMs: Number(process.env.ALERT_RETRY_DELAY_MS ?? 2000),
 };

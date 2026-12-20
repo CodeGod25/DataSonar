@@ -18,6 +18,14 @@ describe('alertSchema', () => {
     expect(result.success).toBe(true);
   });
 
+  it('accepts the timestamp format from the anomaly detector', () => {
+    const result = alertSchema.safeParse({
+      ...payload,
+      detected_at: '2026-12-17T13:58:36.772557Z',
+    });
+    expect(result.success).toBe(true);
+  });
+
   it('rejects invalid severity', () => {
     const result = alertSchema.safeParse({ ...payload, severity: 'urgent' });
     expect(result.success).toBe(false);

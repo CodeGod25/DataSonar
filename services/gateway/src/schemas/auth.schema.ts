@@ -35,6 +35,21 @@ export const ChangePasswordSchema = z.object({
     .regex(/[^A-Za-z0-9]/, 'Must contain special character'),
 });
 
+export const ForgotPasswordSchema = z.object({
+  email: z.string().email('Invalid email format'),
+});
+
+export const ResetPasswordSchema = z.object({
+  token: z.string().min(1, 'Reset token is required'),
+  newPassword: z
+    .string()
+    .min(8, 'Password must be at least 8 characters')
+    .regex(/[A-Z]/, 'Must contain uppercase')
+    .regex(/[a-z]/, 'Must contain lowercase')
+    .regex(/[0-9]/, 'Must contain number')
+    .regex(/[^A-Za-z0-9]/, 'Must contain special character'),
+});
+
 export const CreateApiKeySchema = z.object({
   name: z.string().min(1, 'Name is required').max(100),
   scopes: z.array(z.enum(['read', 'write', 'admin'])).min(1, 'At least one scope required'),

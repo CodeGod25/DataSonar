@@ -1,6 +1,6 @@
 """Model management — training, persistence, and drift detection.
 
-Fully synchronous, using local filesystem storage instead of MinIO.
+Fully synchronous, using local filesystem storage.
 """
 
 from __future__ import annotations

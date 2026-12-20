@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { AlertConfigController } from '../controllers/alertconfig.controller';
-import { authenticate } from '../middleware/auth.middleware';
+import { authenticate, authorize } from '../middleware/auth.middleware';
 
 const router = Router();
 const controller = new AlertConfigController();
@@ -10,8 +10,10 @@ router.use(authenticate);
 
 router.get('/', controller.list);
 router.get('/:id', controller.getById);
-router.post('/', controller.create);
-router.patch('/:id', controller.update);
-router.delete('/:id', controller.delete);
+
+// Create/Update/Delete require EDITOR or ADMIN
+router.post('/', authorize('ADMIN', 'EDITOR'), controller.create);
+router.patch('/:id', authorize('ADMIN', 'EDITOR'), controller.update);
+router.delete('/:id', authorize('ADMIN', 'EDITOR'), controller.delete);
 
 export default router;

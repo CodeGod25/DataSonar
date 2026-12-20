@@ -9,24 +9,41 @@ import bcrypt from 'bcryptjs';
 
 const prisma = new PrismaClient();
 
-async function main() {
-  console.log('🌱 Seeding database...');
+const isProduction = process.env.NODE_ENV === 'production';
+const demoDataEnabled = !isProduction || process.env.SEED_DEMO_DATA === 'true';
 
-  // Create admin user
-  const adminPassword = await bcrypt.hash('admin123!', 12);
+async function main() {
+  console.log('Seeding database...');
+
+  const adminEmail = process.env.SEED_ADMIN_EMAIL || 'admin@datasonar.io';
+  const adminPassword = process.env.SEED_ADMIN_PASSWORD || (isProduction ? '' : 'admin123!');
+  if (!adminPassword) {
+    throw new Error('SEED_ADMIN_PASSWORD must be set before seeding in production.');
+  }
+  if (adminPassword.length < 8) {
+    throw new Error('SEED_ADMIN_PASSWORD must be at least 8 characters.');
+  }
+
+  // Create or keep the admin user
+  const adminPasswordHash = await bcrypt.hash(adminPassword, 12);
   const admin = await prisma.user.upsert({
-    where: { email: 'admin@datasonar.io' },
+    where: { email: adminEmail },
     update: {},
     create: {
-      email: 'admin@datasonar.io',
-      passwordHash: adminPassword,
+      email: adminEmail,
+      passwordHash: adminPasswordHash,
       firstName: 'Admin',
       lastName: 'User',
       role: Role.ADMIN,
       status: AccountStatus.ACTIVE,
     },
   });
-  console.log(`  ✅ Admin user created: ${admin.email}`);
+  console.log(`  Admin user ready: ${admin.email}`);
+
+  if (!demoDataEnabled) {
+    console.log('Demo users and pipelines skipped. Set SEED_DEMO_DATA=true to add them.');
+    return;
+  }
 
   // Create demo viewer user
   const viewerPassword = await bcrypt.hash('viewer123!', 12);
@@ -42,7 +59,7 @@ async function main() {
       status: AccountStatus.ACTIVE,
     },
   });
-  console.log(`  ✅ Viewer user created: ${viewer.email}`);
+  console.log(`  Viewer user created: ${viewer.email}`);
 
   // Create demo pipelines
   const pipelines = [
@@ -72,18 +89,18 @@ async function main() {
       update: {},
       create: pipeline,
     });
-    console.log(`  ✅ Pipeline created: ${pipeline.name}`);
+    console.log(`  Pipeline created: ${pipeline.name}`);
   }
 
-  console.log('\n🎉 Seeding complete!');
-  console.log('\n📋 Demo Credentials:');
-  console.log('  Admin:  admin@datasonar.io  / admin123!');
+  console.log('\nSeeding complete!');
+  console.log('\nDemo credentials:');
+  console.log(`  Admin:  ${adminEmail} / ${process.env.SEED_ADMIN_PASSWORD ? '(from SEED_ADMIN_PASSWORD)' : 'admin123!'}`);
   console.log('  Viewer: viewer@datasonar.io / viewer123!');
 }
 
 main()
   .catch((e) => {
-    console.error('❌ Seed failed:', e);
+    console.error('Seed failed:', e);
     process.exit(1);
   })
   .finally(async () => {

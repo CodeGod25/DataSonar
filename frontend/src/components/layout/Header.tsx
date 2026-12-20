@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
+import { useAuth } from '@/hooks/useAuth';
 import { useRealtimeAlerts } from '@/hooks/useRealtimeAlerts';
 import { useUiStore } from '@/store/uiStore';
 import { ThemeToggle } from '@/components/ui/ThemeToggle';
@@ -12,9 +13,13 @@ const environments = ['Prod-Cluster-01', 'Staging'];
 
 export function Header() {
   const { alerts, connected } = useRealtimeAlerts();
+  const { user } = useAuth();
   const toggleSidebar = useUiStore((state) => state.toggleSidebar);
   const [environment, setEnvironment] = useState(environments[0]);
   const recentAlertsCount = alerts.length;
+  const initials = user
+    ? `${user.firstName.charAt(0)}${user.lastName.charAt(0)}`.toUpperCase()
+    : '';
 
   return (
     <header className="fixed inset-x-0 top-0 z-30 flex h-16 items-center justify-between gap-4 border-b border-line bg-canvas/85 px-4 backdrop-blur-md lg:left-64 lg:px-8">
@@ -80,6 +85,24 @@ export function Header() {
             </span>
           )}
         </Link>
+
+        {user ? (
+          <Link
+            href="/account"
+            aria-label="Account"
+            title={`${user.firstName} ${user.lastName} (${user.role})`}
+            className="ml-1 flex h-9 w-9 items-center justify-center rounded-full bg-raised text-xs font-semibold text-ink transition-colors hover:bg-overlay"
+          >
+            {initials}
+          </Link>
+        ) : (
+          <Link
+            href="/login"
+            className="ml-1 inline-flex h-9 items-center rounded-full border border-ink/15 bg-surface px-4 text-xs font-medium text-ink transition-colors hover:border-ink/30"
+          >
+            Sign in
+          </Link>
+        )}
       </div>
     </header>
   );

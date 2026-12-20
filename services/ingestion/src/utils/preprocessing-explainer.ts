@@ -3,6 +3,7 @@
  */
 
 import { logger } from './logger';
+import { config } from '../config';
 
 /**
  * Preprocessing step types
@@ -35,8 +36,7 @@ export class PreprocessingExplainer {
   private enabled: boolean;
 
   private constructor() {
-    // In a real implementation, this would come from config
-    this.enabled = true;
+    this.enabled = config.preprocessing.explainerEnabled;
     this.steps = [];
   }
 

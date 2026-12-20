@@ -3,20 +3,39 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useUiStore } from '@/store/uiStore';
+import { useAuth } from '@/hooks/useAuth';
 import { cn } from '@/lib/utils';
 import {
   type LucideIcon,
   ArrowLeft,
   BellRing,
   GitBranch,
+  History,
+  Inbox,
   LayoutDashboard,
+  ScrollText,
+  Settings,
+  Users,
   X,
 } from 'lucide-react';
 
-const navItems = [
-  { name: 'Overview', href: '/overview', icon: LayoutDashboard },
-  { name: 'Pipelines', href: '/pipelines', icon: GitBranch },
-  { name: 'Anomalies', href: '/anomalies', icon: BellRing },
+const navGroups = [
+  {
+    label: 'Monitor',
+    items: [
+      { name: 'Overview', href: '/overview', icon: LayoutDashboard },
+      { name: 'Pipelines', href: '/pipelines', icon: GitBranch },
+      { name: 'Anomalies', href: '/anomalies', icon: BellRing },
+      { name: 'Dead letter', href: '/dlq', icon: Inbox },
+    ],
+  },
+  {
+    label: 'Configure',
+    items: [
+      { name: 'Alert rules', href: '/settings/alerts', icon: Settings },
+      { name: 'Delivery log', href: '/settings/deliveries', icon: History },
+    ],
+  },
 ];
 
 function SonarMark({ className }: { className?: string }) {
@@ -39,8 +58,18 @@ function SonarMark({ className }: { className?: string }) {
   );
 }
 
+const adminGroup = {
+  label: 'Admin',
+  items: [
+    { name: 'Users', href: '/settings/users', icon: Users },
+    { name: 'Audit log', href: '/settings/audit', icon: ScrollText },
+  ],
+};
+
 function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
   const pathname = usePathname();
+  const { user } = useAuth();
+  const visibleGroups = user?.role === 'ADMIN' ? [...navGroups, adminGroup] : navGroups;
 
   return (
     <>
@@ -68,36 +97,42 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
       </div>
 
       <div className="flex flex-1 flex-col overflow-y-auto">
-        <p className="mb-2 px-3.5 text-xs font-medium text-ink-muted">Monitor</p>
-        <nav className="flex flex-col gap-1" aria-label="Main navigation">
-          {navItems.map((item) => {
-            const isActive =
-              pathname === item.href || pathname.startsWith(`${item.href}/`);
-            const Icon = item.icon as LucideIcon;
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                onClick={onNavigate}
-                aria-current={isActive ? 'page' : undefined}
-                className={cn(
-                  'flex h-10 items-center gap-3 rounded-full px-3.5 text-sm transition-colors active:scale-[0.98]',
-                  isActive
-                    ? 'bg-raised font-medium text-ink'
-                    : 'text-ink-secondary hover:bg-raised/70 hover:text-ink'
-                )}
-              >
-                <Icon
-                  className={cn(
-                    'h-[18px] w-[18px] shrink-0',
-                    isActive ? 'text-accent' : 'text-ink-muted'
-                  )}
-                  aria-hidden="true"
-                />
-                <span>{item.name}</span>
-              </Link>
-            );
-          })}
+        <nav className="flex flex-col gap-5" aria-label="Main navigation">
+          {visibleGroups.map((group) => (
+            <div key={group.label}>
+              <p className="mb-2 px-3.5 text-xs font-medium text-ink-muted">{group.label}</p>
+              <div className="flex flex-col gap-1">
+                {group.items.map((item) => {
+                  const isActive =
+                    pathname === item.href || pathname.startsWith(`${item.href}/`);
+                  const Icon = item.icon as LucideIcon;
+                  return (
+                    <Link
+                      key={item.href}
+                      href={item.href}
+                      onClick={onNavigate}
+                      aria-current={isActive ? 'page' : undefined}
+                      className={cn(
+                        'flex h-10 items-center gap-3 rounded-full px-3.5 text-sm transition-colors active:scale-[0.98]',
+                        isActive
+                          ? 'bg-raised font-medium text-ink'
+                          : 'text-ink-secondary hover:bg-raised/70 hover:text-ink'
+                      )}
+                    >
+                      <Icon
+                        className={cn(
+                          'h-[18px] w-[18px] shrink-0',
+                          isActive ? 'text-accent' : 'text-ink-muted'
+                        )}
+                        aria-hidden="true"
+                      />
+                      <span>{item.name}</span>
+                    </Link>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
         </nav>
 
         <Link

@@ -1,0 +1,83 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: datasonar-staging
+resources:
+  - ../../base
+labels:
+  - includeSelectors: false
+    pairs:
+      env: staging
+patches:
+  - patch: |-
+      $patch: replace
+      apiVersion: v1
+      kind: Namespace
+      metadata:
+        name: datasonar-staging
+    target:
+      kind: Namespace
+      name: datasonar
+  # Public host for this environment. Change it to your real domain.
+  - patch: |-
+      apiVersion: v1
+      kind: ConfigMap
+      metadata:
+        name: datasonar-config
+      data:
+        CORS_ORIGIN: "https://staging.datasonar.example.com"
+        FRONTEND_URL: "https://staging.datasonar.example.com"
+        NEXT_PUBLIC_GATEWAY_API_URL: "https://staging.datasonar.example.com/api/v1"
+        NEXT_PUBLIC_INGESTION_API_URL: "https://staging.datasonar.example.com/api/v1"
+        NEXT_PUBLIC_DASHBOARD_API_URL: "https://staging.datasonar.example.com/api"
+        NEXT_PUBLIC_WS_URL: "wss://staging.datasonar.example.com"
+    target:
+      kind: ConfigMap
+      name: datasonar-config
+  - patch: |-
+      - op: replace
+        path: /spec/rules/0/host
+        value: staging.datasonar.example.com
+    target:
+      kind: Ingress
+      name: datasonar
+  # Optional TLS: add a patch like this after you create the TLS Secret.
+  # - patch: |-
+  #     - op: add
+  #       path: /spec/tls
+  #       value:
+  #         - hosts: [staging.datasonar.example.com]
+  #           secretName: datasonar-staging-tls
+  #   target:
+  #     kind: Ingress
+  #     name: datasonar
+  # Remove the placeholder Secret from base. Create datasonar-secrets with
+  # strong values before you apply this overlay.
+  - patch: |-
+      $patch: delete
+      apiVersion: v1
+      kind: Secret
+      metadata:
+        name: datasonar-secrets
+    target:
+      kind: Secret
+      name: datasonar-secrets
+  - patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: dashboard-api
+      spec:
+        replicas: 2
+    target:
+      kind: Deployment
+      name: dashboard-api
+  - patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: gateway
+      spec:
+        replicas: 2
+    target:
+      kind: Deployment
+      name: gateway

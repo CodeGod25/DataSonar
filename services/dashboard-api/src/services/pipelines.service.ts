@@ -46,25 +46,20 @@ export interface PipelineDetail {
     severity: number;
     detectedAt: string;
   }>;
-  resources: {
-    cpu: number;
-    memory: string;
-    backlog: number;
-    uptime: string;
-  } | null;
+  registryId: string | null;
 }
 
-function normalizeScore(doc: any): number | null {
+export function normalizeScore(doc: any): number | null {
   if (typeof doc?.overallScore === 'number') {
     return doc.overallScore;
   }
 
   if (typeof doc?.latestScore === 'number') {
-    return doc.latestScore;
+    return Number(doc.latestScore.toFixed(2));
   }
 
   if (typeof doc?.composite_score === 'number') {
-    return Number((doc.composite_score <= 1 ? doc.composite_score * 100 : doc.composite_score).toFixed(1));
+    return Number((doc.composite_score <= 1 ? doc.composite_score * 100 : doc.composite_score).toFixed(2));
   }
 
   if (typeof doc?.latestQualityScore === 'number') {
@@ -74,7 +69,7 @@ function normalizeScore(doc: any): number | null {
   return null;
 }
 
-function normalizeQualityDimensions(doc: any): PipelineDetail['qualityDimensions'] {
+export function normalizeQualityDimensions(doc: any): PipelineDetail['qualityDimensions'] {
   if (!doc) {
     return null;
   }
@@ -131,8 +126,8 @@ export async function listPipelines(): Promise<PipelineListItem[]> {
     });
   }
 
-  // Get latest quality scores per source
-  const qualityScores = await db.collection('quality_scores')
+  // Get latest quality reports per source
+  const qualityScores = await db.collection('quality_reports')
     .aggregate([
       { $sort: { timestamp: -1, scored_at: -1 } },
       {
@@ -150,7 +145,7 @@ export async function listPipelines(): Promise<PipelineListItem[]> {
             $first: { $ifNull: ['$timestamp', '$scored_at'] },
           },
           sourceName: {
-            $first: { $ifNull: ['$sourceName', '$source_id'] },
+            $first: { $ifNull: ['$sourceName', '$source_name'] },
           },
           sourceType: {
             $first: { $ifNull: ['$sourceType', '$source_type'] },
@@ -181,16 +176,59 @@ export async function listPipelines(): Promise<PipelineListItem[]> {
   }
 
   if (pipelines.length > 0) {
-    const result: PipelineListItem[] = pipelines.map((p: any) => ({
-      id: p.id,
-      name: p.name,
-      sourceType: p.sourceType,
-      status: p.status,
-      lastEventAt: p.lastEventAt?.toISOString() || null,
-      eventCount: p.eventCount.toString(),
-      createdAt: p.createdAt.toISOString(),
-      latestQualityScore: scoreMap.get(p.id) || scoreMap.get(p.name) || null,
-    }));
+    const snapshots = await db.collection('pipeline_snapshots')
+      .find({})
+      .sort({ lastEventAt: -1 })
+      .toArray();
+    const snapshotBySource = new Map<string, any>();
+    for (const snapshot of snapshots as any[]) {
+      if (typeof snapshot.sourceId === 'string' && snapshot.sourceId) {
+        snapshotBySource.set(snapshot.sourceId, snapshot);
+      }
+      if (typeof snapshot.name === 'string' && snapshot.name) {
+        snapshotBySource.set(snapshot.name, snapshot);
+      }
+    }
+
+    const result: PipelineListItem[] = pipelines.map((p: any) => {
+      const snapshot = snapshotBySource.get(p.name) || snapshotBySource.get(p.id);
+      return {
+        id: p.id,
+        name: p.name,
+        sourceType: p.sourceType,
+        status: snapshot?.status || p.status,
+        lastEventAt:
+          (typeof snapshot?.lastEventAt === 'string' ? snapshot.lastEventAt : null) ||
+          p.lastEventAt?.toISOString() ||
+          null,
+        eventCount: String(snapshot?.eventCount ?? p.eventCount),
+        createdAt: p.createdAt.toISOString(),
+        latestQualityScore: scoreMap.get(p.id) || scoreMap.get(p.name) || null,
+      };
+    });
+
+    const knownSources = new Set<string>();
+    for (const p of pipelines as any[]) {
+      knownSources.add(p.id);
+      knownSources.add(p.name);
+    }
+    for (const snapshot of snapshots as any[]) {
+      const sourceId = String(snapshot.sourceId || '');
+      if (!sourceId || knownSources.has(sourceId)) continue;
+      result.push({
+        id: sourceId,
+        name: String(snapshot.name || sourceId),
+        sourceType: String(snapshot.sourceType || 'stream'),
+        status: typeof snapshot.status === 'string' ? snapshot.status : 'ACTIVE',
+        lastEventAt: typeof snapshot.lastEventAt === 'string' ? snapshot.lastEventAt : null,
+        eventCount: String(snapshot.eventCount || 0),
+        createdAt:
+          typeof snapshot.createdAt === 'string'
+            ? snapshot.createdAt
+            : new Date().toISOString(),
+        latestQualityScore: scoreMap.get(sourceId) ?? null,
+      });
+    }
 
     await setCache(CACHE_KEY_PIPELINES, result, 30);
     return result;
@@ -286,7 +324,7 @@ export async function getPipelineDetail(id: string): Promise<PipelineDetail | nu
   const sourceFilters = [{ sourceId: lookupId }, { source_id: lookupId }];
 
   const [latestQuality, schemaEvents, recentAnomalies] = await Promise.all([
-    db.collection('quality_scores')
+    db.collection('quality_reports')
       .findOne({ $or: sourceFilters }, { sort: { timestamp: -1, scored_at: -1 } }),
     db.collection('schema_events')
       .find({ $or: sourceFilters })
@@ -341,6 +379,6 @@ export async function getPipelineDetail(id: string): Promise<PipelineDetail | nu
       severity: Number(a.severity ?? 0.5),
       detectedAt: a.detectedAt || a.detected_at || a.timestamp || new Date().toISOString(),
     })),
-    resources: null,
+    registryId: pipeline?.id || null,
   };
 }

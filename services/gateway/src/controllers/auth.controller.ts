@@ -171,6 +171,39 @@ export class AuthController {
   }
 
   /**
+   * POST /api/v1/auth/forgot-password
+   */
+  async forgotPassword(req: Request, res: Response): Promise<void> {
+    try {
+      await authService.requestPasswordReset(req.body.email);
+      res.status(200).json({
+        status: 'success',
+        message: 'If this email is registered, a reset link is on its way.',
+      });
+    } catch (error) {
+      logger.error('Forgot password failed', { error });
+      res.status(500).json({ status: 'error', message: 'Could not start password reset' });
+    }
+  }
+
+  /**
+   * POST /api/v1/auth/reset-password
+   */
+  async resetPassword(req: Request, res: Response): Promise<void> {
+    try {
+      await authService.resetPassword(req.body.token, req.body.newPassword);
+      res.status(200).json({ status: 'success', message: 'Password reset successful' });
+    } catch (error) {
+      if (error instanceof AppError) {
+        res.status(error.statusCode).json({ status: 'error', message: error.message });
+        return;
+      }
+      logger.error('Reset password failed', { error });
+      res.status(500).json({ status: 'error', message: 'Could not reset password' });
+    }
+  }
+
+  /**
    * POST /api/v1/auth/change-password
    */
   async changePassword(req: Request, res: Response): Promise<void> {

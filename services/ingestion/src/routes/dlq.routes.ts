@@ -1,22 +1,30 @@
 import { Router } from 'express';
-import { KafkaProducerService } from '../producers/kafka.producer';
+import { DemoTelemetryService } from '../services/demoTelemetry.service';
+import { logger } from '../utils/logger';
 
 /**
- * Create DLQ inspection router (for debugging purposes)
- * In production, this should be secured or disabled
+ * DLQ inspection router.
+ * Lists rejected events saved by the ingestion service.
  */
-export function createDlqRouter(kafkaProducer: KafkaProducerService): Router {
+export function createDlqRouter(telemetry: DemoTelemetryService): Router {
   const router = Router();
 
-  // Note: In a real implementation, we would need a Kafka consumer to read from DLQ
-  // For now, this is a placeholder showing where DLQ inspection would go
-  router.get('/', (_req, res) => {
-    res.json({
-      status: 'info',
-      message: 'DLQ inspection endpoint',
-      note: 'In a full implementation, this would provide access to dead letter queue contents for debugging',
-      suggestion: 'Use Kafka CLI tools or UI to inspect the datasonar.dead-letter topic directly'
-    });
+  router.get('/', async (req, res) => {
+    try {
+      const requested = Number.parseInt(String(req.query.limit ?? '50'), 10);
+      const limit = Number.isFinite(requested) ? Math.min(Math.max(requested, 1), 200) : 50;
+      const events = await telemetry.listRejectedEvents(limit);
+      res.json({
+        status: 'success',
+        data: { events, total: events.length },
+      });
+    } catch (error) {
+      logger.error('Failed to list dead letter events', { error });
+      res.status(500).json({
+        status: 'error',
+        message: 'Failed to fetch dead letter queue',
+      });
+    }
   });
 
   return router;

@@ -62,12 +62,7 @@ export interface PipelineDetail {
     severity: number;
     detectedAt: string;
   }>;
-  resources: {
-    cpu: number;
-    memory: string;
-    backlog: number;
-    uptime: string;
-  } | null;
+  registryId: string | null;
 }
 
 export interface AlertItem {

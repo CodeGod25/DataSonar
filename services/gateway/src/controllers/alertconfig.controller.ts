@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import { PrismaClient, AlertChannel, AlertSeverity } from '../generated/prisma/client';
 import { AppError } from '../services/auth.service';
+import { writeAuditLog } from '../services/audit.service';
 import { logger } from '../utils/logger';
 import { z } from 'zod';
 
@@ -77,6 +78,16 @@ export class AlertConfigController {
         },
       });
 
+      await writeAuditLog({
+        userId: req.user!.userId,
+        action: 'CREATE',
+        resource: 'alert_config',
+        resourceId: config.id,
+        details: { name: config.name, channel: config.channel },
+        ipAddress: req.ip,
+        userAgent: req.get('user-agent'),
+      });
+
       logger.info('Alert config created', { configId: config.id, userId: req.user!.userId });
 
       res.status(201).json({
@@ -129,6 +140,16 @@ export class AlertConfigController {
         },
       });
 
+      await writeAuditLog({
+        userId: req.user!.userId,
+        action: 'UPDATE',
+        resource: 'alert_config',
+        resourceId: id,
+        details: { fields: Object.keys(data) },
+        ipAddress: req.ip,
+        userAgent: req.get('user-agent'),
+      });
+
       res.status(200).json({
         status: 'success',
         message: 'Alert configuration updated',
@@ -169,6 +190,16 @@ export class AlertConfigController {
       }
 
       await prisma.alertConfig.delete({ where: { id } });
+
+      await writeAuditLog({
+        userId: req.user!.userId,
+        action: 'DELETE',
+        resource: 'alert_config',
+        resourceId: id,
+        details: { name: existing.name },
+        ipAddress: req.ip,
+        userAgent: req.get('user-agent'),
+      });
 
       logger.info('Alert config deleted', { configId: id, userId: req.user!.userId });
 

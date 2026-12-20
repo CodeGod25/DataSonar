@@ -1,6 +1,8 @@
 import express from 'express';
 
 import { config } from './config';
+import { AlertConfigRepository, AlertRule } from './infra/alertConfig.repository';
+import { AlertDeliveryRepository } from './infra/alertDelivery.repository';
 import { RabbitMQConsumer } from './infra/rabbitmq.consumer';
 import { RedisClient } from './infra/redis.client';
 import { MessageProcessor } from './processor';
@@ -8,11 +10,28 @@ import { EmailProvider } from './providers/email.provider';
 import { NotificationProvider } from './providers/provider.interface';
 import { SlackProvider } from './providers/slack.provider';
 import { WebhookProvider } from './providers/webhook.provider';
-import { AlertPayload } from './schemas/alert.schema';
 import { DedupService } from './services/dedup.service';
+import { MetricsRegistry, metricsHandler, metricsMiddleware } from './utils/metrics';
 
 const app = express();
+const metrics = new MetricsRegistry(config.serviceName);
 app.use(express.json());
+app.use(metricsMiddleware(metrics));
+app.get('/metrics', metricsHandler(metrics));
+
+// When ALERT_SERVICE_TOKEN is set, API routes require the shared header.
+app.use('/api/v1', (req, res, next) => {
+  if (!config.serviceToken) {
+    next();
+    return;
+  }
+  const token = req.headers['x-alert-service-token'];
+  if (!token || token !== config.serviceToken) {
+    res.status(401).json({ status: 'error', message: 'Unauthorized' });
+    return;
+  }
+  next();
+});
 
 const redisClient = new RedisClient({
   host: config.redisHost,
@@ -28,40 +47,79 @@ const rabbitConsumer = new RabbitMQConsumer({
   routingKey: config.rabbitmqRoutingKey,
 });
 
+const alertConfigRepository = new AlertConfigRepository(config.databaseUrl);
+const alertDeliveryRepository = new AlertDeliveryRepository(config.databaseUrl);
 const dedupService = new DedupService(redisClient, config.dedupTtlSeconds);
 
-const slackProvider = new SlackProvider(config.slackWebhookUrl);
-const emailProvider = new EmailProvider({ smtpConnString: config.smtpConnString });
-const webhookProvider = new WebhookProvider(config.webhookUrl);
+const slackProvider = new SlackProvider();
+const emailProvider = new EmailProvider({
+  smtpConnString: config.smtpConnString,
+  from: config.smtpFrom,
+});
+const webhookProvider = new WebhookProvider();
 
-const providerResolver = (alert: AlertPayload): NotificationProvider[] => {
-  if (alert.severity === 'critical' || alert.severity === 'high') {
-    return [slackProvider, emailProvider, webhookProvider];
+const providerFor = (channel: AlertRule['channel']): NotificationProvider => {
+  if (channel === 'EMAIL') {
+    return emailProvider;
   }
-  if (alert.severity === 'medium') {
-    return [slackProvider, webhookProvider];
+  if (channel === 'SLACK') {
+    return slackProvider;
   }
-  return [webhookProvider];
+  return webhookProvider;
 };
 
-const processor = new MessageProcessor(dedupService, providerResolver);
+const processor = new MessageProcessor(
+  dedupService,
+  alertConfigRepository,
+  providerFor,
+  alertDeliveryRepository
+);
 
 app.get('/health', async (_req, res) => {
   const redisHealthy = await redisClient.healthcheck();
   const rabbitHealthy = await rabbitConsumer.isHealthy();
+  const postgresHealthy = await alertConfigRepository.healthcheck();
 
-  res.status(redisHealthy && rabbitHealthy ? 200 : 503).json({
-    status: redisHealthy && rabbitHealthy ? 'ok' : 'degraded',
+  res.status(redisHealthy && rabbitHealthy && postgresHealthy ? 200 : 503).json({
+    status: redisHealthy && rabbitHealthy && postgresHealthy ? 'ok' : 'degraded',
     checks: {
       redis: redisHealthy,
       rabbitmq: rabbitHealthy,
+      postgres: postgresHealthy,
     },
   });
 });
 
+app.get('/api/v1/deliveries', async (req, res) => {
+  const rawLimit = Number(req.query.limit ?? 50);
+  const limit = Number.isFinite(rawLimit)
+    ? Math.min(200, Math.max(1, Math.round(rawLimit)))
+    : 50;
+  const rawOffset = Number(req.query.offset ?? 0);
+  const offset = Number.isFinite(rawOffset) ? Math.max(0, Math.round(rawOffset)) : 0;
+
+  const rawStatus = typeof req.query.status === 'string' ? req.query.status.toUpperCase() : '';
+  const status = ['SENT', 'FAILED', 'SUPPRESSED'].includes(rawStatus)
+    ? (rawStatus as 'SENT' | 'FAILED' | 'SUPPRESSED')
+    : undefined;
+  const rawChannel = typeof req.query.channel === 'string' ? req.query.channel.toUpperCase() : '';
+  const channel = ['EMAIL', 'SLACK', 'WEBHOOK'].includes(rawChannel) ? rawChannel : undefined;
+
+  try {
+    const result = await alertDeliveryRepository.list({ limit, offset, status, channel });
+    res.status(200).json({
+      status: 'success',
+      data: { deliveries: result.deliveries, total: result.total, limit, offset },
+    });
+  } catch (error) {
+    console.error('Failed to list alert deliveries', error);
+    res.status(500).json({ status: 'error', message: 'Failed to load alert deliveries' });
+  }
+});
+
 app.post('/api/v1/alerts/test', async (req, res) => {
   const result = await processor.processRaw(req.body);
-  if (result.ok) {
+  if (result.ok && !result.requeue) {
     return res.status(200).json({ ok: true, result });
   }
   return res.status(result.requeue ? 502 : 400).json({ ok: false, result });
@@ -70,6 +128,26 @@ app.post('/api/v1/alerts/test', async (req, res) => {
 const start = async (): Promise<void> => {
   await redisClient.connect();
   await rabbitConsumer.connect();
+
+  try {
+    await alertDeliveryRepository.ensureSchema();
+  } catch (error) {
+    console.error('Could not prepare alert_deliveries table', error);
+  }
+
+  // Delete old delivery rows once per day.
+  const runDeliveryCleanup = async () => {
+    try {
+      const deleted = await alertDeliveryRepository.deleteOlderThan(config.deliveryRetentionDays);
+      if (deleted > 0) {
+        console.log('Old alert deliveries deleted', { deleted, days: config.deliveryRetentionDays });
+      }
+    } catch (error) {
+      console.error('Alert delivery cleanup failed', error);
+    }
+  };
+  void runDeliveryCleanup();
+  setInterval(runDeliveryCleanup, 24 * 60 * 60 * 1000).unref();
 
   await rabbitConsumer.consume(async (message, channel) => {
     const raw = message.content.toString('utf-8');
@@ -81,13 +159,26 @@ const start = async (): Promise<void> => {
       return;
     }
 
+    const rawRetry = message.properties.headers?.['x-retry-count'];
+    const retryCount = Number(Array.isArray(rawRetry) ? rawRetry[0] : rawRetry) || 0;
+
     const result = await processor.processRaw(payload);
+    if (result.requeue) {
+      if (retryCount >= config.maxRetries) {
+        // Retries used up: route the message to the dead letter queue.
+        channel.nack(message, false, false);
+        return;
+      }
+      channel.ack(message);
+      const delayMs = Math.min(config.retryBaseDelayMs * 2 ** retryCount, 60000);
+      rabbitConsumer.scheduleRetry(message, delayMs, retryCount + 1);
+      return;
+    }
     if (result.ok) {
       channel.ack(message);
       return;
     }
-
-    channel.nack(message, false, result.requeue);
+    channel.nack(message, false, false);
   });
 
   app.listen(config.port, () => {
@@ -98,6 +189,8 @@ const start = async (): Promise<void> => {
 const shutdown = async (): Promise<void> => {
   await rabbitConsumer.disconnect();
   await redisClient.disconnect();
+  await alertConfigRepository.close();
+  await alertDeliveryRepository.close();
 };
 
 process.on('SIGTERM', () => {

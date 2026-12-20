@@ -40,7 +40,7 @@ function Repair-KafkaClusterIdMismatch {
 }
 
 Write-Host "[DataSonar] Starting backend services..." -ForegroundColor Cyan
-docker compose up -d postgres mongodb redis zookeeper kafka kafka-ui dashboard-api ingestion gateway
+docker compose up -d postgres mongodb redis zookeeper kafka kafka-ui rabbitmq dashboard-api ingestion gateway anomaly-detector alert-service
 
 Write-Host "[DataSonar] Checking Kafka health..." -ForegroundColor Cyan
 if (-not (Wait-KafkaHealthy -MaxAttempts 30)) {
@@ -99,7 +99,7 @@ $health = $null
 $maxAttempts = 20
 for ($attempt = 1; $attempt -le $maxAttempts; $attempt++) {
     try {
-        $health = Invoke-RestMethod "http://localhost:3000/health"
+        $health = Invoke-RestMethod "http://localhost:3100/health"
         break
     } catch {
         Start-Sleep -Seconds 2

@@ -1,0 +1,7 @@
+cluster.name: datasonar
+node.name: datasonar-node-1
+discovery.type: single-node
+network.host: 0.0.0.0
+http.port: 9200
+xpack.security.enabled: false
+xpack.security.enrollment.enabled: false

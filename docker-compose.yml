@@ -22,6 +22,7 @@
       interval: 10s
       timeout: 5s
       retries: 5
+      start_period: 20s
 
   kafka:
     image: confluentinc/cp-kafka:7.5.0
@@ -50,10 +51,11 @@
       test: kafka-broker-api-versions --bootstrap-server localhost:9092
       interval: 10s
       timeout: 10s
-      retries: 5
+      retries: 10
+      start_period: 30s
 
   kafka-ui:
-    image: provectuslabs/kafka-ui:latest
+    image: provectuslabs/kafka-ui:v0.7.2
     container_name: datasonar-kafka-ui
     depends_on:
       kafka:
@@ -146,47 +148,17 @@
       timeout: 5s
       retries: 5
 
-  # ============================================
-  # OBJECT STORAGE
-  # ============================================
-
-  minio:
-    image: minio/minio:latest
-    container_name: datasonar-minio
+  mailpit:
+    image: axllent/mailpit:v1.21
+    container_name: datasonar-mailpit
     ports:
-      - "9000:9000"    # API
-      - "9001:9001"    # Console
+      - "1025:1025"
+      - "8025:8025"
     environment:
-      MINIO_ROOT_USER: datasonar
-      MINIO_ROOT_PASSWORD: datasonar_secret
-    command: server /data --console-address ":9001"
-    volumes:
-      - minio-data:/data
+      MP_MAX_MESSAGES: 200
     networks:
       - datasonar-network
-    healthcheck:
-      test: mc ready local
-      interval: 10s
-      timeout: 5s
-      retries: 5
-
-  # Create default buckets on startup
-  minio-setup:
-    image: minio/mc:latest
-    container_name: datasonar-minio-setup
-    depends_on:
-      minio:
-        condition: service_healthy
-    entrypoint: >
-      /bin/sh -c "
-      mc alias set datasonar http://minio:9000 datasonar datasonar_secret;
-      mc mb datasonar/data-samples --ignore-existing;
-      mc mb datasonar/reports --ignore-existing;
-      mc mb datasonar/ml-models --ignore-existing;
-      echo 'Buckets created successfully';
-      "
-    networks:
-      - datasonar-network
+    restart: unless-stopped
 
   # ============================================
   # APPLICATION SERVICES
@@ -225,8 +197,6 @@
       context: ./services/anomaly-detector
       dockerfile: Dockerfile
     container_name: datasonar-anomaly-detector
-    profiles:
-      - anomaly
     ports:
       - "8002:8002"
     environment:
@@ -238,11 +208,6 @@
       RABBITMQ_URL: amqp://datasonar:datasonar_secret@rabbitmq:5672/datasonar
       RABBITMQ_EXCHANGE: alerts.exchange
       RABBITMQ_ROUTING_KEY: alert.anomaly.detected
-      MINIO_ENDPOINT: minio:9000
-      MINIO_ACCESS_KEY: datasonar
-      MINIO_SECRET_KEY: datasonar_secret
-      MINIO_SECURE: "false"
-      MINIO_BUCKET_MODELS: ml-models
       MONGODB_URI: mongodb://datasonar:datasonar_secret@mongodb:27017/datasonar?authSource=admin
       MONGODB_DB_NAME: datasonar
     depends_on:
@@ -250,12 +215,14 @@
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
-      minio:
-        condition: service_healthy
-      minio-setup:
-        condition: service_completed_successfully
       mongodb:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8002/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
     restart: unless-stopped
     networks:
       - datasonar-network
@@ -265,13 +232,12 @@
       context: ./services/alert-service
       dockerfile: Dockerfile
     container_name: datasonar-alert-service
-    profiles:
-      - alert
     ports:
       - "8003:8003"
     environment:
       SERVICE_NAME: datasonar-alert-service
       SERVICE_PORT: 8003
+      DATABASE_URL: postgresql://datasonar:datasonar_secret@postgres:5432/datasonar
       RABBITMQ_URL: amqp://datasonar:datasonar_secret@rabbitmq:5672/datasonar
       RABBITMQ_EXCHANGE: alerts.exchange
       RABBITMQ_ROUTING_KEY: alert.anomaly.detected
@@ -282,12 +248,19 @@
       REDIS_PASSWORD: datasonar_secret
       DEDUP_TTL_SECONDS: 900
       SLACK_WEBHOOK_URL: ""
-      SMTP_CONN_STRING: ""
+      SMTP_CONN_STRING: "smtp://mailpit:1025"
+      SMTP_FROM: "no-reply@datasonar.local"
       WEBHOOK_URL: ""
+      ALERT_SERVICE_TOKEN: ${ALERT_SERVICE_TOKEN:-datasonar-internal-alert-token}
+      DELIVERY_RETENTION_DAYS: "30"
+      ALERT_MAX_RETRIES: "3"
+      ALERT_RETRY_DELAY_MS: "2000"
     depends_on:
       rabbitmq:
         condition: service_healthy
       redis:
+        condition: service_healthy
+      postgres:
         condition: service_healthy
     restart: unless-stopped
     networks:
@@ -302,7 +275,8 @@
       - "4001:4001"
       - "4000:4000"
     environment:
-      NODE_ENV: production
+      # Local dev stack. Production configs must set NODE_ENV=production.
+      NODE_ENV: development
       DASHBOARD_API_PORT: 4001
       DASHBOARD_WS_PORT: 4000
       DATABASE_URL: postgresql://datasonar:datasonar_secret@postgres:5432/datasonar
@@ -312,6 +286,7 @@
       REDIS_PORT: 6379
       REDIS_PASSWORD: datasonar_secret
       CORS_ORIGIN: http://localhost:3000
+      JWT_SECRET: ${JWT_SECRET:-your-super-secret-jwt-key-change-this-in-production}
     depends_on:
       postgres:
         condition: service_healthy
@@ -335,7 +310,7 @@
     ports:
       - "3001:3001"
     environment:
-      NODE_ENV: production
+      NODE_ENV: development
       INGESTION_PORT: "3001"
       LOG_LEVEL: INFO
       KAFKA_BROKERS: kafka:29092
@@ -344,6 +319,9 @@
       KAFKA_DEAD_LETTER_TOPIC: datasonar.dead-letter
       INGESTION_TELEMETRY_MONGODB_URI: mongodb://datasonar:datasonar_secret@mongodb:27017/datasonar?authSource=admin
       INGESTION_TELEMETRY_MONGODB_DB_NAME: datasonar
+      INGESTION_REQUIRE_API_KEY: ${INGESTION_REQUIRE_API_KEY:-false}
+      GATEWAY_URL: http://gateway:3000
+      INTERNAL_API_TOKEN: ${INTERNAL_API_TOKEN:-datasonar-internal-token}
     depends_on:
       kafka:
         condition: service_healthy
@@ -363,9 +341,9 @@
       dockerfile: Dockerfile
     container_name: datasonar-gateway
     ports:
-      - "3000:3000"
+      - "3100:3000"
     environment:
-      NODE_ENV: production
+      NODE_ENV: development
       GATEWAY_PORT: "3000"
       LOG_LEVEL: INFO
       DATABASE_URL: postgresql://datasonar:datasonar_secret@postgres:5432/datasonar
@@ -379,6 +357,14 @@
       INGESTION_SERVICE_URL: http://ingestion:3001
       QUALITY_ENGINE_URL: http://quality-engine:8000
       ANOMALY_DETECTOR_URL: http://anomaly-detector:8002
+      ALERT_SERVICE_URL: http://alert-service:8003
+      ALERT_SERVICE_TOKEN: ${ALERT_SERVICE_TOKEN:-datasonar-internal-alert-token}
+      INTERNAL_API_TOKEN: ${INTERNAL_API_TOKEN:-datasonar-internal-token}
+      FRONTEND_URL: http://localhost:3000
+      SMTP_HOST: mailpit
+      SMTP_PORT: "1025"
+      SMTP_FROM: no-reply@datasonar.local
+      AUDIT_RETENTION_DAYS: "90"
     depends_on:
       postgres:
         condition: service_healthy
@@ -390,9 +376,102 @@
         condition: service_started
       quality-engine:
         condition: service_started
+      alert-service:
+        condition: service_started
     restart: unless-stopped
     networks:
       - datasonar-network
+
+
+  # ============================================
+  # OBSERVABILITY (optional profile: observability)
+  # ============================================
+
+  prometheus:
+    image: prom/prometheus:v2.54.1
+    container_name: datasonar-prometheus
+    profiles: ["observability"]
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+    networks:
+      - datasonar-network
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:11.2.2
+    container_name: datasonar-grafana
+    profiles: ["observability"]
+    ports:
+      - "3005:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: datasonar_grafana
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    depends_on:
+      - prometheus
+    networks:
+      - datasonar-network
+    restart: unless-stopped
+
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.15.1
+    container_name: datasonar-elasticsearch
+    profiles: ["observability"]
+    ports:
+      - "9200:9200"
+    environment:
+      discovery.type: single-node
+      xpack.security.enabled: "false"
+      ES_JAVA_OPTS: "-Xms256m -Xmx256m"
+    volumes:
+      - ./monitoring/elk/elasticsearch/elasticsearch.yml:/usr/share/elasticsearch/config/elasticsearch.yml:ro
+      - elasticsearch-data:/usr/share/elasticsearch/data
+    networks:
+      - datasonar-network
+    restart: unless-stopped
+
+  logstash:
+    image: docker.elastic.co/logstash/logstash:8.15.1
+    container_name: datasonar-logstash
+    profiles: ["observability"]
+    ports:
+      - "5000:5000"
+    environment:
+      LS_JAVA_OPTS: "-Xms256m -Xmx256m"
+    volumes:
+      - ./monitoring/elk/logstash/pipeline:/usr/share/logstash/pipeline:ro
+    depends_on:
+      - elasticsearch
+    networks:
+      - datasonar-network
+    restart: unless-stopped
+
+  kibana:
+    image: docker.elastic.co/kibana/kibana:8.15.1
+    container_name: datasonar-kibana
+    profiles: ["observability"]
+    ports:
+      - "5601:5601"
+    environment:
+      ELASTICSEARCH_HOSTS: http://elasticsearch:9200
+      NODE_OPTIONS: "--max-old-space-size=384"
+    volumes:
+      - ./monitoring/elk/kibana/kibana.yml:/usr/share/kibana/config/kibana.yml:ro
+    depends_on:
+      - elasticsearch
+    networks:
+      - datasonar-network
+    restart: unless-stopped
 
 
 # ============================================
@@ -406,7 +485,9 @@ volumes:
   postgres-data:
   mongodb-data:
   redis-data:
-  minio-data:
+  prometheus-data:
+  grafana-data:
+  elasticsearch-data:
 
 # ============================================
 # NETWORK

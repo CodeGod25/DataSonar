@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 
 from app.core.config import get_settings
 from app.infra.kafka_consumer import kafka_consumer_client
+from app.infra.mongo_store import anomaly_store
 from app.infra.rabbitmq_producer import rabbitmq_producer
 from app.schemas.alerts import AnomalyAlert
 from app.services.local_storage import LocalModelStorage
@@ -95,12 +96,46 @@ async def process_message(
         record_count=record_count,
     )
 
+    try:
+        anomaly_store.save_anomaly(alert, strength)
+    except Exception:
+        logger.exception("Failed to save anomaly to MongoDB for source=%s", source_id)
+
     await rabbitmq_producer.publish(alert.model_dump(mode="json"))
     logger.warning(
         "Anomaly alert published for source=%s types=%s",
         source_id,
         anomaly_types,
     )
+
+
+async def _handle_health_probe(
+    reader: asyncio.StreamReader, writer: asyncio.StreamWriter
+) -> None:
+    """Answer Kubernetes and Docker health probes with HTTP 200."""
+    try:
+        await asyncio.wait_for(reader.readuntil(b"\r\n\r\n"), timeout=5)
+    except Exception:
+        pass
+    body = b'{"status":"ok"}'
+    writer.write(
+        b"HTTP/1.1 200 OK\r\n"
+        b"Content-Type: application/json\r\n"
+        b"Content-Length: " + str(len(body)).encode() + b"\r\n"
+        b"Connection: close\r\n\r\n" + body
+    )
+    try:
+        await writer.drain()
+    except Exception:
+        pass
+    writer.close()
+
+
+async def start_health_server() -> asyncio.AbstractServer:
+    settings = get_settings()
+    server = await asyncio.start_server(_handle_health_probe, "0.0.0.0", settings.SERVICE_PORT)
+    logger.info("Health server listening on port %s", settings.SERVICE_PORT)
+    return server
 
 
 async def run() -> None:
@@ -114,7 +149,10 @@ async def run() -> None:
 
     logger.info("Loaded persisted anomaly models")
 
+    health_server = await start_health_server()
+
     try:
+        anomaly_store.connect()
         await rabbitmq_producer.connect()
         await kafka_consumer_client.start()
         logger.info("Streaming worker started")
@@ -134,8 +172,11 @@ async def run() -> None:
                 logger.exception("Failed to process quality-score event")
 
     finally:
+        health_server.close()
+        await health_server.wait_closed()
         await kafka_consumer_client.stop()
         await rabbitmq_producer.close()
+        anomaly_store.close()
 
 
 if __name__ == "__main__":

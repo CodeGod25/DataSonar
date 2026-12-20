@@ -1,0 +1,12 @@
+apiVersion: v2
+name: datasonar
+description: Real-time data pipeline quality monitoring and anomaly detection platform
+type: application
+version: 0.1.0
+appVersion: "1.0.0"
+keywords:
+  - data-quality
+  - observability
+  - anomaly-detection
+maintainers:
+  - name: DataSonar

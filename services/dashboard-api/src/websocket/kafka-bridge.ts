@@ -37,7 +37,7 @@ async function startMongoBridge(broadcast: Broadcaster): Promise<void> {
 
   await watch('alerts', 'new-alert');
   await watch('anomalies', 'new-anomaly');
-  await watch('quality_scores', 'quality-update');
+  await watch('quality_reports', 'quality-update');
   logger.info('Realtime bridge active in MongoDB change-stream mode');
 }
 

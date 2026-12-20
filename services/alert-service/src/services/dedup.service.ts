@@ -5,11 +5,9 @@ import { AlertPayload } from '../schemas/alert.schema';
 
 export class DedupService {
   private readonly redis: RedisClient;
-  private readonly ttlSeconds: number;
 
-  constructor(redis: RedisClient, ttlSeconds: number) {
+  constructor(redis: RedisClient, _defaultTtlSeconds?: number) {
     this.redis = redis;
-    this.ttlSeconds = ttlSeconds;
   }
 
   generateSignature(alert: AlertPayload): string {
@@ -18,19 +16,37 @@ export class DedupService {
     return crypto.createHash('sha256').update(raw).digest('hex');
   }
 
-  async shouldSend(alert: AlertPayload): Promise<{ allow: boolean; signature: string }> {
-    const signature = this.generateSignature(alert);
-    const dedupKey = `alert:dedup:${signature}`;
-    const suppressedKey = `alert:suppressed:${signature}`;
+  private dedupKey(ruleId: string, signature: string): string {
+    return `alert:dedup:${ruleId}:${signature}`;
+  }
 
-    const existing = await this.redis.get(dedupKey);
+  private suppressedKey(ruleId: string, signature: string): string {
+    return `alert:suppressed:${ruleId}:${signature}`;
+  }
+
+  /**
+   * Check if a rule may send this alert. Does not start the cooldown.
+   * Call markSent after a successful send.
+   */
+  async check(
+    alert: AlertPayload,
+    ruleId: string
+  ): Promise<{ allow: boolean; signature: string }> {
+    const signature = this.generateSignature(alert);
+    const existing = await this.redis.get(this.dedupKey(ruleId, signature));
     if (existing) {
-      await this.redis.incr(suppressedKey);
+      await this.redis.incr(this.suppressedKey(ruleId, signature));
       return { allow: false, signature };
     }
-
-    await this.redis.setex(dedupKey, this.ttlSeconds, '1');
-    await this.redis.setex(suppressedKey, this.ttlSeconds, '0');
     return { allow: true, signature };
+  }
+
+  /**
+   * Start the cooldown for a rule after a successful send.
+   */
+  async markSent(ruleId: string, signature: string, ttlSeconds: number): Promise<void> {
+    const ttl = Math.max(1, Math.round(ttlSeconds));
+    await this.redis.setex(this.dedupKey(ruleId, signature), ttl, '1');
+    await this.redis.setex(this.suppressedKey(ruleId, signature), ttl, '0');
   }
 }

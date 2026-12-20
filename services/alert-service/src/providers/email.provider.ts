@@ -5,18 +5,19 @@ import { NotificationProvider } from './provider.interface';
 
 export class EmailProvider implements NotificationProvider {
   private readonly smtpConnString?: string;
-  private readonly to: string;
   private readonly from: string;
 
-  constructor(params: { smtpConnString?: string; to?: string; from?: string }) {
+  constructor(params: { smtpConnString?: string; from?: string }) {
     this.smtpConnString = params.smtpConnString;
-    this.to = params.to ?? 'alerts@datasonar.local';
     this.from = params.from ?? 'no-reply@datasonar.local';
   }
 
-  async send(alert: AlertPayload): Promise<boolean> {
+  async send(alert: AlertPayload, destination: string): Promise<boolean> {
     if (!this.smtpConnString) {
-      return false;
+      throw new Error('SMTP_CONN_STRING is not configured');
+    }
+    if (!destination) {
+      throw new Error('Email destination is empty');
     }
 
     const transporter = nodemailer.createTransport(this.smtpConnString);
@@ -32,7 +33,7 @@ export class EmailProvider implements NotificationProvider {
 
     await transporter.sendMail({
       from: this.from,
-      to: this.to,
+      to: destination,
       subject: `[DataSonar] ${alert.severity.toUpperCase()} anomaly detected`,
       html,
     });

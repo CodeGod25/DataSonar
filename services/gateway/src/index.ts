@@ -8,12 +8,19 @@ import swaggerUi from 'swagger-ui-express';
 import { config } from './config';
 import { logger } from './utils/logger';
 import { swaggerSpec } from './config/swagger';
+import { MetricsRegistry, metricsHandler, metricsMiddleware } from './utils/metrics';
 import authRoutes from './routes/auth.routes';
 import pipelineRoutes from './routes/pipeline.routes';
 import alertConfigRoutes from './routes/alertconfig.routes';
+import alertDeliveryRoutes from './routes/alertdelivery.routes';
+import userRoutes from './routes/user.routes';
+import auditRoutes from './routes/audit.routes';
+import { cleanupOldAuditLogs } from './services/audit.service';
+import { config as appConfig } from './config';
 
 async function main(): Promise<void> {
   const app = express();
+  const metrics = new MetricsRegistry(config.service.name);
 
   // ============================================
   // GLOBAL MIDDLEWARE
@@ -39,6 +46,9 @@ async function main(): Promise<void> {
       write: (message: string) => logger.info(message.trim()),
     },
   }));
+
+  app.use(metricsMiddleware(metrics));
+  app.get('/metrics', metricsHandler(metrics));
 
   // Rate limiting
   const limiter = rateLimit({
@@ -83,6 +93,9 @@ async function main(): Promise<void> {
   app.use('/api/v1/auth', authRoutes);
   app.use('/api/v1/pipelines', pipelineRoutes);
   app.use('/api/v1/alert-configs', alertConfigRoutes);
+  app.use('/api/v1/alert-deliveries', alertDeliveryRoutes);
+  app.use('/api/v1/users', userRoutes);
+  app.use('/api/v1/audit-logs', auditRoutes);
 
   // ============================================
   // ERROR HANDLING
@@ -121,6 +134,20 @@ async function main(): Promise<void> {
       docs: `http://localhost:${config.service.port}/api/docs`,
     });
   });
+
+  // Delete old audit rows once per day.
+  const runAuditCleanup = async () => {
+    try {
+      const deleted = await cleanupOldAuditLogs(appConfig.retention.auditDays);
+      if (deleted > 0) {
+        logger.info('Old audit logs deleted', { deleted, days: appConfig.retention.auditDays });
+      }
+    } catch (error) {
+      logger.warn('Audit log cleanup failed', { error });
+    }
+  };
+  void runAuditCleanup();
+  setInterval(runAuditCleanup, 24 * 60 * 60 * 1000).unref();
 
   // Graceful shutdown
   const shutdown = async (signal: string) => {

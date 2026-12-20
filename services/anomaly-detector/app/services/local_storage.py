@@ -1,4 +1,4 @@
-"""Local filesystem storage for model artifacts — replaces MinIO."""
+"""Local filesystem storage for model artifacts."""
 
 from __future__ import annotations
 
