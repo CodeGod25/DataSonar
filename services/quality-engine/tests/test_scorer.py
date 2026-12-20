@@ -117,11 +117,11 @@ class TestTimeliness:
     def test_fresh_event_scores_high(self):
         fresh = datetime.now(timezone.utc) - timedelta(seconds=10)
         result = _score_timeliness(fresh)
-        assert result.score > 0.99
+        assert result.score > 0.95
 
     def test_event_at_sla_scores_zero(self):
-        # Default SLA is 3600s — event exactly at SLA boundary
-        at_sla = datetime.now(timezone.utc) - timedelta(seconds=3600)
+        # Default SLA is 300s — event exactly at SLA boundary
+        at_sla = datetime.now(timezone.utc) - timedelta(seconds=300)
         result = _score_timeliness(at_sla)
         assert result.score == 0.0
 
@@ -131,15 +131,15 @@ class TestTimeliness:
         assert result.score == 0.0
 
     def test_halfway_through_sla(self):
-        halfway = datetime.now(timezone.utc) - timedelta(seconds=1800)
+        halfway = datetime.now(timezone.utc) - timedelta(seconds=150)
         result = _score_timeliness(halfway)
         # ~0.5 with some tolerance for test execution time
         assert 0.45 <= result.score <= 0.55
 
     def test_naive_datetime_handled(self):
-        naive = datetime.utcnow() - timedelta(seconds=60)
+        naive = datetime.utcnow() - timedelta(seconds=30)
         result = _score_timeliness(naive)
-        assert result.score > 0.9
+        assert result.score > 0.85
 
 
 # ─────────────────────────────────────────────────────────────
