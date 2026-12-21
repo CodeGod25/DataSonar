@@ -7,6 +7,7 @@ import { getApiErrorMessage, registerUser } from '@/lib/gateway';
 
 export default function RegisterPage() {
   const router = useRouter();
+  const [sentEmail, setSentEmail] = useState<string | null>(null);
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
   const [email, setEmail] = useState('');
@@ -26,13 +27,13 @@ export default function RegisterPage() {
 
     setSubmitting(true);
     try {
-      await registerUser({
+      const result = await registerUser({
         firstName: firstName.trim(),
         lastName: lastName.trim(),
         email: email.trim(),
         password,
       });
-      router.replace('/overview');
+      setSentEmail(result.user.email);
     } catch (err) {
       setError(getApiErrorMessage(err, 'Could not create the account. Check that the Gateway is running.'));
     } finally {
@@ -42,6 +43,32 @@ export default function RegisterPage() {
 
   const inputClass =
     'h-11 w-full rounded-full border border-line bg-canvas px-4 text-sm text-ink outline-none transition-colors placeholder:text-ink-muted hover:border-ink/20 focus:border-accent/60';
+
+  if (sentEmail) {
+    return (
+      <div className="motion-rise rounded-[32px] border border-line bg-surface p-7 shadow-sm sm:p-9">
+        <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-accent">Console</p>
+        <h1 className="mt-3 text-3xl font-semibold tracking-[-0.03em] text-ink">Check your email</h1>
+        <p className="mt-2 text-sm text-ink-secondary">
+          We sent a verification link to <span className="font-medium text-ink">{sentEmail}</span>.
+          Open the link to activate the account, then sign in. Locally, open Mailpit at port 8025.
+        </p>
+        <div className="mt-7 space-y-5">
+          <Link
+            href={`/verify-email?email=${encodeURIComponent(sentEmail)}`}
+            className="inline-flex h-11 items-center rounded-full bg-accent px-6 text-sm font-medium text-white transition-colors hover:bg-accent-strong"
+          >
+            Resend verification email
+          </Link>
+          <p className="text-center text-sm text-ink-secondary">
+            <Link href="/login" className="font-medium text-accent underline-offset-2 hover:underline">
+              Go to sign in
+            </Link>
+          </p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="motion-rise rounded-[32px] border border-line bg-surface p-7 shadow-sm sm:p-9">

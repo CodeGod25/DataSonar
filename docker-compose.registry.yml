@@ -1,0 +1,24 @@
+# Optional override: run prebuilt images from GitHub Container Registry
+# instead of building on this PC. Build and push images with the
+# "Publish Images" GitHub workflow (Actions -> Publish Images, or push a v* tag).
+#
+# Usage:
+#   docker compose -f docker-compose.yml -f docker-compose.registry.yml pull
+#   docker compose -f docker-compose.yml -f docker-compose.registry.yml up -d --no-build
+#
+# Change the owner below if your GitHub user or organisation is not CodeGod25.
+services:
+  gateway:
+    image: ghcr.io/codegod25/datasonar-gateway:latest
+  ingestion:
+    image: ghcr.io/codegod25/datasonar-ingestion:latest
+  dashboard-api:
+    image: ghcr.io/codegod25/datasonar-dashboard-api:latest
+  alert-service:
+    image: ghcr.io/codegod25/datasonar-alert-service:latest
+  quality-engine:
+    image: ghcr.io/codegod25/datasonar-quality-engine:latest
+  anomaly-detector:
+    image: ghcr.io/codegod25/datasonar-anomaly-detector:latest
+  frontend:
+    image: ghcr.io/codegod25/datasonar-frontend:latest

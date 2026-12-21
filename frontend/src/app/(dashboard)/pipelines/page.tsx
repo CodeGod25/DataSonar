@@ -118,6 +118,15 @@ export default function PipelinesPage() {
 
         {canEditPipelines(user?.role) && (
           <Link
+            href="/upload"
+            className="inline-flex h-10 items-center gap-2 rounded-full border border-ink/15 bg-surface px-4 text-sm font-medium text-ink transition-colors hover:border-ink/30 active:scale-[0.98]"
+          >
+            Upload CSV
+          </Link>
+        )}
+
+        {canEditPipelines(user?.role) && (
+          <Link
             href="/pipelines/new"
             className="inline-flex h-10 items-center gap-2 rounded-full border border-ink/15 bg-surface px-4 text-sm font-medium text-ink transition-colors hover:border-ink/30 active:scale-[0.98]"
           >

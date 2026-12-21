@@ -38,6 +38,7 @@ model User {
   lastName      String        @map("last_name") @db.VarChar(100)
   role          Role          @default(VIEWER)
   status        AccountStatus @default(ACTIVE)
+  emailVerified Boolean       @default(false) @map("email_verified")
   lastLoginAt   DateTime?     @map("last_login_at")
   createdAt     DateTime      @default(now()) @map("created_at")
   updatedAt     DateTime      @updatedAt @map("updated_at")

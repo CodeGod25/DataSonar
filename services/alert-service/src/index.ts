@@ -117,6 +117,41 @@ app.get('/api/v1/deliveries', async (req, res) => {
   }
 });
 
+app.post('/api/v1/rules/:id/test', async (req, res) => {
+  const id = String(req.params.id ?? '');
+  if (!/^[0-9a-fA-F-]{36}$/.test(id)) {
+    res.status(400).json({ status: 'error', message: 'Invalid rule id' });
+    return;
+  }
+
+  try {
+    const rule = await alertConfigRepository.getRuleById(id);
+    if (!rule) {
+      res.status(404).json({ status: 'error', message: 'Alert rule not found' });
+      return;
+    }
+
+    const result = await processor.sendTestAlert(rule);
+    if (!result.ok) {
+      res.status(502).json({
+        status: 'error',
+        message: result.error ?? 'Test alert failed',
+        data: { ruleId: rule.id, channel: rule.channel },
+      });
+      return;
+    }
+
+    res.status(200).json({
+      status: 'success',
+      message: 'Test alert sent',
+      data: { ruleId: rule.id, channel: rule.channel, destination: rule.destination },
+    });
+  } catch (error) {
+    console.error('Failed to send test alert', error);
+    res.status(500).json({ status: 'error', message: 'Failed to send test alert' });
+  }
+});
+
 app.post('/api/v1/alerts/test', async (req, res) => {
   const result = await processor.processRaw(req.body);
   if (result.ok && !result.requeue) {

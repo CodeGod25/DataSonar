@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import { PrismaClient, AlertChannel, AlertSeverity } from '../generated/prisma/client';
+import { config } from '../config';
 import { AppError } from '../services/auth.service';
 import { writeAuditLog } from '../services/audit.service';
 import { logger } from '../utils/logger';
@@ -166,6 +167,72 @@ export class AlertConfigController {
       }
       logger.error('Failed to update alert config', { error });
       res.status(500).json({ status: 'error', message: 'Failed to update alert configuration' });
+    }
+  }
+
+  /**
+   * POST /api/v1/alert-configs/:id/test
+   * Send one sample alert through this rule to check the destination.
+   */
+  async test(req: Request, res: Response): Promise<void> {
+    try {
+      const id = req.params['id'] as string;
+      const existing = await prisma.alertConfig.findUnique({ where: { id } });
+
+      if (!existing) {
+        res.status(404).json({ status: 'error', message: 'Alert configuration not found' });
+        return;
+      }
+      if (existing.userId !== req.user!.userId) {
+        res.status(403).json({ status: 'error', message: 'Not authorized to test this config' });
+        return;
+      }
+      if (!existing.isActive) {
+        res.status(400).json({ status: 'error', message: 'This rule is not active' });
+        return;
+      }
+
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (config.internal.alertServiceToken) {
+        headers['x-alert-service-token'] = config.internal.alertServiceToken;
+      }
+
+      let upstream: globalThis.Response;
+      try {
+        upstream = await fetch(`${config.services.alertService}/api/v1/rules/${id}/test`, {
+          method: 'POST',
+          headers,
+          signal: AbortSignal.timeout(15000),
+        });
+      } catch (error) {
+        logger.error('Alert service unreachable for test alert', { error, configId: id });
+        res.status(502).json({ status: 'error', message: 'Could not reach the alert service.' });
+        return;
+      }
+
+      const body = (await upstream.json().catch(() => ({}))) as {
+        message?: string;
+        data?: Record<string, unknown>;
+      };
+
+      if (!upstream.ok) {
+        res.status(502).json({
+          status: 'error',
+          message: body.message || 'Test alert could not be sent',
+        });
+        return;
+      }
+
+      logger.info('Test alert sent', { configId: id, userId: req.user!.userId });
+
+      res.status(200).json({
+        status: 'success',
+        message: `Test alert sent to ${existing.destination}`,
+        data: body.data ?? {},
+      });
+    } catch (error) {
+      logger.error('Failed to send test alert', { error });
+      res.status(500).json({ status: 'error', message: 'Failed to send test alert' });
     }
   }
 

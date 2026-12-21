@@ -9,12 +9,15 @@ import {
   type LucideIcon,
   ArrowLeft,
   BellRing,
+  BrainCircuit,
+  Download,
   GitBranch,
   History,
   Inbox,
   LayoutDashboard,
   ScrollText,
   Settings,
+  Upload,
   Users,
   X,
 } from 'lucide-react';
@@ -26,6 +29,7 @@ const navGroups = [
       { name: 'Overview', href: '/overview', icon: LayoutDashboard },
       { name: 'Pipelines', href: '/pipelines', icon: GitBranch },
       { name: 'Anomalies', href: '/anomalies', icon: BellRing },
+      { name: 'Upload CSV', href: '/upload', icon: Upload },
       { name: 'Dead letter', href: '/dlq', icon: Inbox },
     ],
   },
@@ -34,6 +38,7 @@ const navGroups = [
     items: [
       { name: 'Alert rules', href: '/settings/alerts', icon: Settings },
       { name: 'Delivery log', href: '/settings/deliveries', icon: History },
+      { name: 'ML models', href: '/ml', icon: BrainCircuit },
     ],
   },
 ];
@@ -135,10 +140,20 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
           ))}
         </nav>
 
+        <a
+          href="/downloads/DataSonar-Local.zip"
+          download
+          onClick={onNavigate}
+          className="mt-auto flex h-10 items-center gap-3 rounded-full px-3.5 text-sm text-ink-secondary transition-colors hover:bg-raised/70 hover:text-ink"
+        >
+          <Download className="h-[18px] w-[18px] shrink-0 text-ink-muted" aria-hidden="true" />
+          Download local app
+        </a>
+
         <Link
           href="/"
           onClick={onNavigate}
-          className="mt-auto flex h-10 items-center gap-3 rounded-full px-3.5 text-sm text-ink-secondary transition-colors hover:bg-raised/70 hover:text-ink"
+          className="mt-2 flex h-10 items-center gap-3 rounded-full px-3.5 text-sm text-ink-secondary transition-colors hover:bg-raised/70 hover:text-ink"
         >
           <ArrowLeft className="h-[18px] w-[18px] shrink-0 text-ink-muted" aria-hidden="true" />
           Back to site

@@ -49,7 +49,8 @@ export const config = {
     origin: process.env.CORS_ORIGIN || 'http://localhost:3000',
   },
   logging: {
-    level: process.env.LOG_LEVEL || 'info',
+    // Winston levels are lowercase; compose files commonly pass INFO or DEBUG.
+    level: (process.env.LOG_LEVEL || 'info').toLowerCase(),
   },
   services: {
     ingestion: process.env.INGESTION_SERVICE_URL || 'http://localhost:3001',
@@ -61,6 +62,10 @@ export const config = {
   smtp: {
     host: process.env.SMTP_HOST || '',
     port: parseInt(process.env.SMTP_PORT || '1025', 10),
+    // true for implicit TLS (usually port 465). Port 587 uses STARTTLS with secure=false.
+    secure: ['1', 'true', 'yes', 'on'].includes(
+      String(process.env.SMTP_SECURE || 'false').toLowerCase()
+    ),
     user: process.env.SMTP_USER || '',
     pass: process.env.SMTP_PASS || '',
     from: process.env.SMTP_FROM || 'no-reply@datasonar.local',

@@ -1,3 +1,5 @@
+import crypto from 'crypto';
+
 import { AlertRule } from './infra/alertConfig.repository';
 import {
   DeliveryLog,
@@ -21,6 +23,13 @@ export type ProcessResult = {
   suppressed?: number;
   failed?: number;
 };
+
+export type TestAlertResult = {
+  ok: boolean;
+  error?: string;
+};
+
+const SEVERITIES: Array<AlertPayload['severity']> = ['low', 'medium', 'high', 'critical'];
 
 export class MessageProcessor {
   private readonly dedupService: DedupService;
@@ -68,6 +77,42 @@ export class MessageProcessor {
       await this.deliveryLog.record(entry);
     } catch {
       // Delivery logging must not block alert delivery.
+    }
+  }
+
+  /**
+   * Send one sample alert through a single rule. Skips the rule filters and
+   * the dedup cooldown so the user can check the destination at any time.
+   */
+  async sendTestAlert(rule: AlertRule): Promise<TestAlertResult> {
+    const firstSeverity = (rule.severityFilter[0] ?? 'high').toLowerCase();
+    const severity = SEVERITIES.find((item) => item === firstSeverity) ?? 'high';
+    const source = rule.sourceFilter[0] ?? 'test-pipeline';
+    const alert: AlertPayload = {
+      event_id: `test-${crypto.randomUUID()}`,
+      source_id: source,
+      pipeline_id: source,
+      detected_at: new Date().toISOString(),
+      anomaly_types: ['test_alert'],
+      severity,
+      summary: `Test alert from DataSonar rule "${rule.name}". No real anomaly occurred.`,
+      quality_score: 0.5,
+      record_count: 100,
+    };
+
+    try {
+      const provider = this.providerFor(rule.channel);
+      const sent = await provider.send(alert, rule.destination);
+      if (!sent) {
+        await this.record(alert, rule, 'FAILED', 'Provider returned false');
+        return { ok: false, error: 'Provider returned false' };
+      }
+      await this.record(alert, rule, 'SENT');
+      return { ok: true };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Delivery failed';
+      await this.record(alert, rule, 'FAILED', message);
+      return { ok: false, error: message };
     }
   }
 

@@ -50,6 +50,14 @@ export const ResetPasswordSchema = z.object({
     .regex(/[^A-Za-z0-9]/, 'Must contain special character'),
 });
 
+export const VerifyEmailSchema = z.object({
+  token: z.string().min(1, 'Verification token is required'),
+});
+
+export const ResendVerificationSchema = z.object({
+  email: z.string().email('Invalid email format'),
+});
+
 export const CreateApiKeySchema = z.object({
   name: z.string().min(1, 'Name is required').max(100),
   scopes: z.array(z.enum(['read', 'write', 'admin'])).min(1, 'At least one scope required'),

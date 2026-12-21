@@ -169,7 +169,12 @@ class ModelManager:
 
     def retrain_source(self, source_id: str) -> dict[str, Any]:
         """Retrain models for a source from accumulated history."""
-        self._outlier_detector.retrain(source_id)
+        retrained = self._outlier_detector.retrain(source_id)
+        if not retrained:
+            raise ValueError(
+                f"Not enough history to retrain '{source_id}'. "
+                "At least 25 quality points are needed."
+            )
 
         quality_mean = self._outlier_detector.baseline_mean(source_id)
         quality_history = self._outlier_detector.get_history(source_id)
@@ -214,3 +219,36 @@ class ModelManager:
 
     def is_loaded(self, source_id: str) -> bool:
         return source_id in self._loaded_sources
+
+    def list_models(self) -> list[dict[str, Any]]:
+        """List persisted models with their baseline stats and drift state."""
+        sources = set(self._storage.list_persisted_sources())
+        sources.update(self._storage.list_baseline_sources())
+
+        models: list[dict[str, Any]] = []
+        for source_id in sorted(sources):
+            baseline = self._storage.load_baseline(source_id) or {}
+            try:
+                history_points = len(self._outlier_detector.get_history(source_id))
+            except Exception:
+                history_points = 0
+            try:
+                drift = self.detect_drift(source_id)
+            except Exception:
+                drift = False
+            models.append(
+                {
+                    "sourceId": source_id,
+                    "loaded": self.is_loaded(source_id),
+                    "drift": drift,
+                    "trainedAt": baseline.get("trained_at"),
+                    "updatedAt": baseline.get("updated_at"),
+                    "qualityMean": baseline.get("quality_mean"),
+                    "qualityStd": baseline.get("quality_std"),
+                    "volumeMean": baseline.get("volume_mean"),
+                    "dataPoints": baseline.get("data_points"),
+                    "historyPoints": history_points,
+                    "artifacts": self._storage.list_artifacts(source_id),
+                }
+            )
+        return models

@@ -1,9 +1,10 @@
+import crypto from 'crypto';
 import { PrismaClient, User, Role } from '../generated/prisma/client';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { config } from '../config';
 import { logger } from '../utils/logger';
-import { sendPasswordResetEmail } from '../utils/mailer';
+import { sendPasswordResetEmail, sendVerificationEmail } from '../utils/mailer';
 import { RegisterInput, LoginInput } from '../schemas/auth.schema';
 
 const prisma = new PrismaClient();
@@ -27,6 +28,7 @@ export interface SafeUser {
   lastName: string;
   role: Role;
   status: string;
+  emailVerified: boolean;
   lastLoginAt: Date | null;
   createdAt: Date;
 }
@@ -39,13 +41,14 @@ function toSafeUser(user: User): SafeUser {
     lastName: user.lastName,
     role: user.role,
     status: user.status,
+    emailVerified: user.emailVerified,
     lastLoginAt: user.lastLoginAt,
     createdAt: user.createdAt,
   };
 }
 
 export class AuthService {
-  async register(input: RegisterInput): Promise<{ user: SafeUser; tokens: AuthTokens }> {
+  async register(input: RegisterInput): Promise<{ user: SafeUser; verificationSent: boolean }> {
     // Check if user already exists
     const existing = await prisma.user.findUnique({
       where: { email: input.email },
@@ -58,7 +61,7 @@ export class AuthService {
     // Hash password
     const passwordHash = await bcrypt.hash(input.password, config.bcrypt.saltRounds);
 
-    // Create user
+    // Create user. New accounts must verify their email before sign-in.
     const user = await prisma.user.create({
       data: {
         email: input.email,
@@ -66,18 +69,83 @@ export class AuthService {
         firstName: input.firstName,
         lastName: input.lastName,
         role: Role.VIEWER, // Default role
+        emailVerified: false,
       },
     });
 
-    // Generate tokens
-    const tokens = this.generateTokens(user);
+    const verificationSent = await this.sendVerification(user);
 
     // Audit log
-    await this.createAuditLog(user.id, 'LOGIN', 'user', user.id);
+    await this.createAuditLog(user.id, 'CREATE', 'user', user.id);
 
     logger.info('User registered successfully', { userId: user.id, email: user.email });
 
-    return { user: toSafeUser(user), tokens };
+    return { user: toSafeUser(user), verificationSent };
+  }
+
+  private async sendVerification(user: User): Promise<boolean> {
+    const token = jwt.sign(
+      { userId: user.id, type: 'email-verification' },
+      this.resetSecret(user.passwordHash),
+      { expiresIn: '24h' } as jwt.SignOptions
+    );
+    const verifyUrl = `${config.frontendUrl}/verify-email?token=${encodeURIComponent(token)}`;
+
+    try {
+      return await sendVerificationEmail(user.email, verifyUrl);
+    } catch (error) {
+      logger.error('Failed to send verification email', { error, userId: user.id });
+      return false;
+    }
+  }
+
+  /**
+   * Mark an account as verified from a valid verification token.
+   */
+  async verifyEmail(token: string): Promise<void> {
+    const decoded = jwt.decode(token) as { userId?: string; type?: string } | string | null;
+    if (
+      !decoded ||
+      typeof decoded === 'string' ||
+      !decoded.userId ||
+      decoded.type !== 'email-verification'
+    ) {
+      throw new AppError('Invalid or expired verification link', 400);
+    }
+
+    const user = await prisma.user.findUnique({ where: { id: decoded.userId } });
+    if (!user) {
+      throw new AppError('Invalid or expired verification link', 400);
+    }
+
+    try {
+      jwt.verify(token, this.resetSecret(user.passwordHash));
+    } catch {
+      throw new AppError('Invalid or expired verification link', 400);
+    }
+
+    if (!user.emailVerified) {
+      await prisma.user.update({
+        where: { id: user.id },
+        data: { emailVerified: true },
+      });
+      await this.createAuditLog(user.id, 'UPDATE', 'user', user.id, {
+        field: 'emailVerified',
+      });
+      logger.info('Email verified', { userId: user.id });
+    }
+  }
+
+  /**
+   * Send a new verification link when the account exists and is not verified.
+   * Never reveals whether the email is registered.
+   */
+  async resendVerification(email: string): Promise<void> {
+    const user = await prisma.user.findUnique({ where: { email } });
+    if (!user || user.status !== 'ACTIVE' || user.emailVerified) {
+      return;
+    }
+    await this.sendVerification(user);
   }
 
   async login(input: LoginInput, ipAddress?: string, userAgent?: string): Promise<{ user: SafeUser; tokens: AuthTokens }> {
@@ -99,6 +167,13 @@ export class AuthService {
 
     if (!isValidPassword) {
       throw new AppError('Invalid email or password', 401);
+    }
+
+    if (!user.emailVerified) {
+      throw new AppError(
+        'Email is not verified. Open the link in your verification email first.',
+        403
+      );
     }
 
     // Update last login
@@ -252,8 +327,10 @@ export class AuthService {
       expiresIn: config.jwt.expiresIn,
     } as jwt.SignOptions);
 
+    // Bind the refresh token to the current password hash. A password change
+    // or reset then makes old refresh tokens stop working.
     const refreshToken = jwt.sign(
-      { userId: user.id, type: 'refresh' },
+      { userId: user.id, type: 'refresh', ver: this.tokenVersion(user.passwordHash) },
       config.jwt.secret,
       { expiresIn: config.jwt.refreshExpiresIn } as jwt.SignOptions
     );
@@ -263,6 +340,41 @@ export class AuthService {
       refreshToken,
       expiresIn: config.jwt.expiresIn,
     };
+  }
+
+  /**
+   * Issue new tokens from a valid refresh token.
+   */
+  async refreshTokens(refreshToken: string): Promise<AuthTokens> {
+    let payload: { userId?: string; type?: string; ver?: string };
+    try {
+      payload = jwt.verify(refreshToken, config.jwt.secret) as typeof payload;
+    } catch {
+      throw new AppError('Invalid or expired refresh token', 401);
+    }
+
+    if (payload.type !== 'refresh' || !payload.userId) {
+      throw new AppError('Invalid token type', 401);
+    }
+
+    const user = await prisma.user.findUnique({ where: { id: payload.userId } });
+    if (!user || user.status !== 'ACTIVE') {
+      throw new AppError('Invalid or expired refresh token', 401);
+    }
+
+    if (payload.ver !== this.tokenVersion(user.passwordHash)) {
+      throw new AppError('Session is no longer valid. Sign in again.', 401);
+    }
+
+    return this.generateTokens(user);
+  }
+
+  private tokenVersion(passwordHash: string): string {
+    return crypto
+      .createHmac('sha256', config.jwt.secret)
+      .update(passwordHash)
+      .digest('hex')
+      .slice(0, 16);
   }
 
   verifyToken(token: string): JwtPayload {

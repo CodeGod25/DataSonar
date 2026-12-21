@@ -1,0 +1,35 @@
+# Collect Docker container logs and send them to Logstash -> Elasticsearch -> Kibana.
+# Runs in the optional "observability" profile.
+
+data_dir: /var/lib/vector
+
+sources:
+  docker_logs:
+    type: docker_logs
+    docker_host: unix:///var/run/docker.sock
+    exclude_containers:
+      - datasonar-vector
+      - datasonar-logstash
+      - datasonar-elasticsearch
+      - datasonar-kibana
+
+transforms:
+  app_logs:
+    type: remap
+    inputs:
+      - docker_logs
+    source: |
+      .service = del(.container_name)
+      if is_null(.service) {
+        .service = "unknown"
+      }
+
+sinks:
+  logstash:
+    type: socket
+    inputs:
+      - app_logs
+    mode: tcp
+    address: logstash:5000
+    encoding:
+      codec: json

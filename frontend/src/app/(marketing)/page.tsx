@@ -8,6 +8,7 @@ import {
   BellRing,
   Check,
   ChevronDown,
+  Download,
   FileCode2,
   GitBranch,
   LayoutDashboard,
@@ -461,6 +462,14 @@ export default function LandingPage() {
               >
                 Explore pipelines
               </Link>
+              <a
+                href="/downloads/DataSonar-Local.zip"
+                download
+                className="inline-flex h-12 items-center gap-2 rounded-full border border-ink/15 bg-surface px-6 text-sm font-medium text-ink transition-colors hover:border-ink/30 active:scale-[0.98]"
+              >
+                Download local app
+                <Download className="h-4 w-4" aria-hidden="true" />
+              </a>
             </div>
 
             <p className="motion-rise mt-8 text-sm text-ink-muted" style={delay(240)}>
@@ -719,6 +728,14 @@ export default function LandingPage() {
 
         <div className={`${container} flex flex-col gap-3 border-t border-line py-6 text-xs text-ink-muted sm:flex-row sm:items-center sm:justify-between`}>
           <p>&copy; 2026 DataSonar</p>
+          <a
+            href="/downloads/DataSonar-Local.zip"
+            download
+            className="inline-flex items-center gap-1.5 transition-colors hover:text-ink"
+          >
+            Download local app (Windows, needs Docker)
+            <Download className="h-3.5 w-3.5" aria-hidden="true" />
+          </a>
           <p className="font-mono uppercase tracking-[0.12em]">Pipeline observability</p>
         </div>
       </footer>

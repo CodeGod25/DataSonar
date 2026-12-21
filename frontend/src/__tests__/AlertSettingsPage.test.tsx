@@ -8,11 +8,13 @@ jest.mock('@/hooks/useAuth', () => ({
 const mockListAlertConfigs = jest.fn();
 const mockCreateAlertConfig = jest.fn();
 const mockDeleteAlertConfig = jest.fn();
+const mockTestAlertConfig = jest.fn();
 
 jest.mock('@/lib/gateway', () => ({
   listAlertConfigs: (...args: unknown[]) => mockListAlertConfigs(...args),
   createAlertConfig: (...args: unknown[]) => mockCreateAlertConfig(...args),
   deleteAlertConfig: (...args: unknown[]) => mockDeleteAlertConfig(...args),
+  testAlertConfig: (...args: unknown[]) => mockTestAlertConfig(...args),
   getApiErrorMessage: (error: unknown, fallback: string) =>
     error instanceof Error ? error.message : fallback,
 }));
@@ -35,6 +37,7 @@ describe('AlertSettingsPage', () => {
     mockListAlertConfigs.mockReset();
     mockCreateAlertConfig.mockReset();
     mockDeleteAlertConfig.mockReset();
+    mockTestAlertConfig.mockReset();
   });
 
   it('renders configured alert rules', async () => {
@@ -89,6 +92,35 @@ describe('AlertSettingsPage', () => {
       });
     });
     expect(await screen.findByText('Alert rule created.')).toBeInTheDocument();
+  });
+
+  it('sends a test alert for a rule and shows the result', async () => {
+    mockListAlertConfigs.mockResolvedValue([
+      {
+        id: 'rule-1',
+        name: 'On-call high severity',
+        channel: 'EMAIL',
+        destination: 'oncall@company.com',
+        severityFilter: ['HIGH'],
+        sourceFilter: [],
+        isActive: true,
+        cooldownMinutes: 15,
+        createdAt: '2026-02-01T10:00:00.000Z',
+        updatedAt: '2026-02-01T10:00:00.000Z',
+      },
+    ]);
+    mockTestAlertConfig.mockResolvedValue({ message: 'Test alert sent to oncall@company.com' });
+
+    renderPage();
+
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Send test alert for On-call high severity' })
+    );
+
+    await waitFor(() => {
+      expect(mockTestAlertConfig).toHaveBeenCalledWith('rule-1');
+    });
+    expect(await screen.findByText('Test alert sent to oncall@company.com')).toBeInTheDocument();
   });
 
   it('deletes a configured rule', async () => {

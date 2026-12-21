@@ -63,6 +63,40 @@ export class ApiKeyController {
   }
 
   /**
+   * POST /api/v1/auth/api-keys/:id/rotate
+   * Replace an active key with a new secret. The old key stops working.
+   */
+  async rotate(req: Request, res: Response): Promise<void> {
+    try {
+      const keyId = req.params['id'] as string;
+      const result = await apiKeyService.rotateApiKey(keyId, req.user!.userId);
+
+      await writeAuditLog({
+        userId: req.user!.userId,
+        action: 'UPDATE',
+        resource: 'api_key',
+        resourceId: result.id,
+        details: { name: result.name, rotatedFrom: keyId, scopes: result.scopes },
+        ipAddress: req.ip,
+        userAgent: req.get('user-agent'),
+      });
+
+      res.status(201).json({
+        status: 'success',
+        message: 'API key rotated. Store the new rawKey securely — it will not be shown again.',
+        data: result,
+      });
+    } catch (error) {
+      if (error instanceof AppError) {
+        res.status(error.statusCode).json({ status: 'error', message: error.message });
+        return;
+      }
+      logger.error('Failed to rotate API key', { error });
+      res.status(500).json({ status: 'error', message: 'Failed to rotate API key' });
+    }
+  }
+
+  /**
    * DELETE /api/v1/auth/api-keys/:id
    * Revoke an API key.
    */

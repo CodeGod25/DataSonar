@@ -14,6 +14,7 @@ import { MetricsRegistry, metricsHandler, metricsMiddleware } from './utils/metr
 import metricsRoutes from './routes/metrics.routes';
 import pipelinesRoutes from './routes/pipelines.routes';
 import alertsRoutes from './routes/alerts.routes';
+import modelsRoutes from './routes/models.routes';
 
 async function main(): Promise<void> {
   const app = express();
@@ -80,6 +81,7 @@ async function main(): Promise<void> {
   app.use('/api/metrics', metricsRoutes);
   app.use('/api/pipelines', pipelinesRoutes);
   app.use('/api/alerts', alertsRoutes);
+  app.use('/api/models', modelsRoutes);
 
   // 404 handler
   app.use((_req, res) => {

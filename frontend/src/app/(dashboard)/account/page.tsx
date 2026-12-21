@@ -13,6 +13,7 @@ import {
   getApiErrorMessage,
   listApiKeys,
   revokeApiKey,
+  rotateApiKey,
   updateProfile,
   type ApiKeyItem,
   type CreatedApiKey,
@@ -96,6 +97,7 @@ function AccountContent({ user }: { user: SessionUser }) {
   const [keyError, setKeyError] = useState<string | null>(null);
   const [createdKey, setCreatedKey] = useState<CreatedApiKey | null>(null);
   const [revokingId, setRevokingId] = useState<string | null>(null);
+  const [rotatingId, setRotatingId] = useState<string | null>(null);
 
   const toggleScope = (scope: string) => {
     setSelectedScopes((current) =>
@@ -124,6 +126,20 @@ function AccountContent({ user }: { user: SessionUser }) {
       setKeyError(getApiErrorMessage(err, 'Could not create API key.'));
     } finally {
       setKeyCreating(false);
+    }
+  };
+
+  const handleRotateKey = async (keyId: string) => {
+    setKeyError(null);
+    setRotatingId(keyId);
+    try {
+      const rotated = await rotateApiKey(keyId);
+      setCreatedKey(rotated);
+      await queryClient.invalidateQueries({ queryKey: ['api-keys'] });
+    } catch (err) {
+      setKeyError(getApiErrorMessage(err, 'Could not rotate API key.'));
+    } finally {
+      setRotatingId(null);
     }
   };
 
@@ -411,14 +427,24 @@ function AccountContent({ user }: { user: SessionUser }) {
                         {key.isActive ? 'Active' : 'Revoked'}
                       </span>
                       {key.isActive && (
-                        <button
-                          type="button"
-                          onClick={() => handleRevokeKey(key.id)}
-                          disabled={revokingId === key.id}
-                          className="inline-flex h-8 items-center rounded-full border border-crit/30 px-3 text-xs font-medium text-crit transition-colors hover:bg-crit-soft disabled:opacity-60"
-                        >
-                          {revokingId === key.id ? 'Revoking...' : 'Revoke'}
-                        </button>
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => handleRotateKey(key.id)}
+                            disabled={rotatingId === key.id}
+                            className="inline-flex h-8 items-center rounded-full border border-ink/15 px-3 text-xs font-medium text-ink transition-colors hover:border-ink/30 disabled:opacity-60"
+                          >
+                            {rotatingId === key.id ? 'Rotating...' : 'Rotate'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleRevokeKey(key.id)}
+                            disabled={revokingId === key.id}
+                            className="inline-flex h-8 items-center rounded-full border border-crit/30 px-3 text-xs font-medium text-crit transition-colors hover:bg-crit-soft disabled:opacity-60"
+                          >
+                            {revokingId === key.id ? 'Revoking...' : 'Revoke'}
+                          </button>
+                        </>
                       )}
                     </div>
                   </li>

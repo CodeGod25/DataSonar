@@ -1,29 +1,32 @@
+# syntax=docker/dockerfile:1
+
 # Stage 1: Build
-FROM node:20-alpine AS builder
+FROM node:22-alpine AS builder
 
 WORKDIR /app
 
 COPY package*.json ./
-RUN npm ci
+RUN --mount=type=cache,target=/root/.npm npm ci
 
 COPY tsconfig*.json ./
 COPY prisma ./prisma/
 COPY src ./src/
 
-# Generate Prisma client then compile TypeScript
-RUN npx prisma generate && npm run build
+# The build script runs prisma generate, then compiles TypeScript.
+RUN npm run build
 
 # Stage 2: Production image
-FROM node:20-alpine
+FROM node:22-alpine
 
 # Create non-root user for security
 RUN addgroup -S datasonar && adduser -S datasonar -G datasonar
 
 WORKDIR /app
 
-# Copy only production dependencies
+# Copy only production dependencies. prisma is a production dependency so
+# migrations run offline at startup.
 COPY package*.json ./
-RUN npm ci --only=production
+RUN --mount=type=cache,target=/root/.npm npm ci --omit=dev
 
 # Copy compiled output and Prisma artifacts from build stage
 COPY --from=builder /app/dist ./dist
@@ -37,4 +40,4 @@ USER datasonar
 EXPOSE 3000
 
 # Apply migrations then start
-CMD ["sh", "-c", "npx prisma migrate deploy && node dist/index.js"]
+CMD ["sh", "-c", "./node_modules/.bin/prisma migrate deploy && node dist/index.js"]

@@ -20,6 +20,7 @@ const envSchema = z.object({
   KAFKA_TOPIC_ANOMALIES: z.string().default('datasonar.anomalies'),
   KAFKA_TOPIC_ALERTS: z.string().default('datasonar.alerts'),
   JWT_SECRET: z.string().default('your-super-secret-jwt-key-change-this-in-production'),
+  ANOMALY_DETECTOR_URL: z.string().default('http://localhost:8002'),
 });
 
 const INSECURE_JWT_SECRETS = new Set([
@@ -73,6 +74,9 @@ export const config = {
   },
   auth: {
     jwtSecret: env.JWT_SECRET,
+  },
+  services: {
+    anomalyDetector: env.ANOMALY_DETECTOR_URL,
   },
   websocketBridge: {
     mode: env.DASHBOARD_WS_BRIDGE_MODE,

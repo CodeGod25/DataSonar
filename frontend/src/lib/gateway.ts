@@ -18,6 +18,7 @@ export interface SessionUser {
   lastName: string;
   role: UserRole;
   status: string;
+  emailVerified?: boolean;
   lastLoginAt?: string | null;
   createdAt?: string;
 }
@@ -328,11 +329,20 @@ export async function registerUser(input: {
   lastName: string;
   email: string;
   password: string;
-}): Promise<SessionUser> {
+}): Promise<{ user: SessionUser; verificationSent: boolean }> {
   const { data } = await gateway.post('/auth/register', input);
-  const user = data.data.user as SessionUser;
-  persistSession(user, data.data.tokens as AuthTokens);
-  return user;
+  return {
+    user: data.data.user as SessionUser,
+    verificationSent: Boolean(data.data.verificationSent),
+  };
+}
+
+export async function verifyEmailToken(token: string): Promise<void> {
+  await gateway.post('/auth/verify-email', { token });
+}
+
+export async function resendVerification(email: string): Promise<void> {
+  await gateway.post('/auth/resend-verification', { email });
 }
 
 export async function fetchProfile(): Promise<SessionUser> {
@@ -378,6 +388,11 @@ export async function createApiKey(input: {
   scopes: string[];
 }): Promise<CreatedApiKey> {
   const { data } = await gateway.post('/auth/api-keys', input);
+  return data.data as CreatedApiKey;
+}
+
+export async function rotateApiKey(id: string): Promise<CreatedApiKey> {
+  const { data } = await gateway.post(`/auth/api-keys/${id}/rotate`);
   return data.data as CreatedApiKey;
 }
 
@@ -427,6 +442,11 @@ export async function createAlertConfig(input: AlertConfigInput): Promise<AlertC
 
 export async function deleteAlertConfig(id: string): Promise<void> {
   await gateway.delete(`/alert-configs/${id}`);
+}
+
+export async function testAlertConfig(id: string): Promise<{ message: string }> {
+  const { data } = await gateway.post(`/alert-configs/${id}/test`);
+  return { message: (data?.message as string) || 'Test alert sent.' };
 }
 
 export async function listAlertDeliveries(
@@ -490,4 +510,19 @@ export async function listAuditLogs(filters: {
 export async function fetchDeadLetters(limit = 50): Promise<DeadLetterEvent[]> {
   const { data } = await axios.get(`${INGESTION_API_URL}/dlq`, { params: { limit } });
   return (data.data.events || []) as DeadLetterEvent[];
+}
+
+export interface IngestAcceptedResponse {
+  status: 'accepted';
+  eventId: string;
+  receivedAt: string;
+  processingTimeMs: number;
+  schemaVersion: string;
+}
+
+export async function ingestEvent(payload: unknown): Promise<IngestAcceptedResponse> {
+  const { data } = await axios.post(`${INGESTION_API_URL}/ingest`, payload, {
+    headers: { 'Content-Type': 'application/json' },
+  });
+  return data as IngestAcceptedResponse;
 }

@@ -28,29 +28,34 @@ function Wait-KafkaHealthy {
     return $false
 }
 
-function Test-KafkaClusterIdMismatch {
+function Test-KafkaMetadataError {
     $logs = docker logs datasonar-kafka --tail 200 2>&1 | Out-String
-    return $logs -match 'InconsistentClusterIdException'
+    return $logs -match 'InconsistentClusterIdException|NodeExistsException|KeeperErrorCode = NodeExists'
 }
 
-function Repair-KafkaClusterIdMismatch {
-    docker compose rm -sf kafka kafka-ui | Out-Null
-    docker volume rm datasonar_kafka-data | Out-Null
-    docker compose up -d kafka kafka-ui | Out-Null
+function Repair-KafkaMetadataError {
+    docker compose rm -sf kafka kafka-ui zookeeper | Out-Null
+    $volumes = docker volume ls -q | Where-Object { $_ -match 'kafka-data|zookeeper-data|zookeeper-log' }
+    foreach ($volume in $volumes) { docker volume rm $volume | Out-Null }
+    docker compose up -d zookeeper kafka kafka-ui | Out-Null
 }
 
-Write-Host "[DataSonar] Starting backend services..." -ForegroundColor Cyan
-docker compose up -d postgres mongodb redis zookeeper kafka kafka-ui rabbitmq dashboard-api ingestion gateway anomaly-detector alert-service
+$services = 'postgres mongodb redis zookeeper kafka kafka-ui rabbitmq dashboard-api ingestion gateway anomaly-detector alert-service frontend'
+
+Write-Host "[DataSonar] Starting services..." -ForegroundColor Cyan
+docker compose up -d postgres mongodb redis zookeeper kafka kafka-ui rabbitmq dashboard-api ingestion gateway anomaly-detector alert-service frontend
 
 Write-Host "[DataSonar] Checking Kafka health..." -ForegroundColor Cyan
 if (-not (Wait-KafkaHealthy -MaxAttempts 30)) {
-    if (Test-KafkaClusterIdMismatch) {
-        Write-Host "[DataSonar] Kafka cluster metadata mismatch detected. Running self-heal..." -ForegroundColor Yellow
-        Repair-KafkaClusterIdMismatch
+    if (Test-KafkaMetadataError) {
+        Write-Host "[DataSonar] Kafka stale metadata detected. Running self-heal..." -ForegroundColor Yellow
+        Repair-KafkaMetadataError
 
         if (-not (Wait-KafkaHealthy -MaxAttempts 30)) {
             throw "Kafka self-heal ran, but kafka is still not healthy. Check: docker logs datasonar-kafka --tail 200"
         }
+
+        docker compose up -d postgres mongodb redis zookeeper kafka kafka-ui rabbitmq dashboard-api ingestion gateway anomaly-detector alert-service frontend
     } else {
         throw "Kafka failed to start. Check: docker logs datasonar-kafka --tail 200"
     }
@@ -115,7 +120,4 @@ Write-Host "[DataSonar] gateway service status: $($health.status)" -ForegroundCo
 Write-Host "[DataSonar] Opening browser at http://localhost:3000" -ForegroundColor Cyan
 Start-Process "http://localhost:3000"
 
-Write-Host "[DataSonar] Launching frontend dev server in a new terminal..." -ForegroundColor Cyan
-Start-Process powershell -ArgumentList '-NoExit', '-Command', 'Set-Location "frontend"; npm run dev'
-
-Write-Host "[DataSonar] Done. Use .\stop-datasonar.ps1 to stop services." -ForegroundColor Green
+Write-Host "[DataSonar] Done. Use .\stop-datasonar.ps1 (or Stop-DataSonar.cmd) to stop services." -ForegroundColor Green

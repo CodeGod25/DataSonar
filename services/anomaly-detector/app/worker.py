@@ -4,6 +4,9 @@ import asyncio
 import logging
 from datetime import datetime, timezone
 
+import uvicorn
+
+from app.api import RuntimeState, create_app
 from app.core.config import get_settings
 from app.infra.kafka_consumer import kafka_consumer_client
 from app.infra.mongo_store import anomaly_store
@@ -25,8 +28,12 @@ async def process_message(
     payload: dict,
     quality_detector: QualityOutlierDetector,
     time_detector: TimeSeriesAnomalyDetector,
+    runtime: RuntimeState | None = None,
 ) -> None:
     """Run existing detectors against one quality-score event."""
+    if runtime is not None:
+        runtime.events_processed += 1
+
     source_id = str(payload.get("sourceId") or "")
     if not source_id:
         logger.warning("Ignoring quality event without sourceId")
@@ -102,6 +109,8 @@ async def process_message(
         logger.exception("Failed to save anomaly to MongoDB for source=%s", source_id)
 
     await rabbitmq_producer.publish(alert.model_dump(mode="json"))
+    if runtime is not None:
+        runtime.alerts_published += 1
     logger.warning(
         "Anomaly alert published for source=%s types=%s",
         source_id,
@@ -109,33 +118,19 @@ async def process_message(
     )
 
 
-async def _handle_health_probe(
-    reader: asyncio.StreamReader, writer: asyncio.StreamWriter
-) -> None:
-    """Answer Kubernetes and Docker health probes with HTTP 200."""
-    try:
-        await asyncio.wait_for(reader.readuntil(b"\r\n\r\n"), timeout=5)
-    except Exception:
-        pass
-    body = b'{"status":"ok"}'
-    writer.write(
-        b"HTTP/1.1 200 OK\r\n"
-        b"Content-Type: application/json\r\n"
-        b"Content-Length: " + str(len(body)).encode() + b"\r\n"
-        b"Connection: close\r\n\r\n" + body
-    )
-    try:
-        await writer.drain()
-    except Exception:
-        pass
-    writer.close()
-
-
-async def start_health_server() -> asyncio.AbstractServer:
+async def start_api_server(api_app) -> tuple[uvicorn.Server, asyncio.Task]:
+    """Serve the health, metrics, and model routes in the event loop."""
     settings = get_settings()
-    server = await asyncio.start_server(_handle_health_probe, "0.0.0.0", settings.SERVICE_PORT)
-    logger.info("Health server listening on port %s", settings.SERVICE_PORT)
-    return server
+    config = uvicorn.Config(
+        api_app,
+        host="0.0.0.0",
+        port=settings.SERVICE_PORT,
+        log_level="warning",
+    )
+    server = uvicorn.Server(config)
+    task = asyncio.create_task(server.serve())
+    logger.info("HTTP API listening on port %s", settings.SERVICE_PORT)
+    return server, task
 
 
 async def run() -> None:
@@ -149,7 +144,19 @@ async def run() -> None:
 
     logger.info("Loaded persisted anomaly models")
 
-    health_server = await start_health_server()
+    # First start on a fresh volume: train the baseline profiles so detection
+    # and the ML models page have data right away.
+    if not manager.list_models():
+        logger.info("No saved models found; pre-training baseline profiles")
+        try:
+            manager.pretrain()
+            logger.info("Pre-trained baseline anomaly models")
+        except Exception:
+            logger.exception("Pre-training anomaly models failed")
+
+    runtime = RuntimeState(manager)
+    api_app = create_app(manager, runtime)
+    api_server, api_task = await start_api_server(api_app)
 
     try:
         anomaly_store.connect()
@@ -167,13 +174,14 @@ async def run() -> None:
                     payload,
                     quality_detector,
                     time_detector,
+                    runtime,
                 )
             except Exception:
                 logger.exception("Failed to process quality-score event")
 
     finally:
-        health_server.close()
-        await health_server.wait_closed()
+        api_server.should_exit = True
+        await api_task
         await kafka_consumer_client.stop()
         await rabbitmq_producer.close()
         anomaly_store.close()

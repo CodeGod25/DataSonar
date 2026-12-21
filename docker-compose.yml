@@ -210,6 +210,8 @@
       RABBITMQ_ROUTING_KEY: alert.anomaly.detected
       MONGODB_URI: mongodb://datasonar:datasonar_secret@mongodb:27017/datasonar?authSource=admin
       MONGODB_DB_NAME: datasonar
+    volumes:
+      - anomaly-models:/app/models
     depends_on:
       kafka:
         condition: service_healthy
@@ -287,6 +289,7 @@
       REDIS_PASSWORD: datasonar_secret
       CORS_ORIGIN: http://localhost:3000
       JWT_SECRET: ${JWT_SECRET:-your-super-secret-jwt-key-change-this-in-production}
+      ANOMALY_DETECTOR_URL: http://anomaly-detector:8002
     depends_on:
       postgres:
         condition: service_healthy
@@ -361,9 +364,12 @@
       ALERT_SERVICE_TOKEN: ${ALERT_SERVICE_TOKEN:-datasonar-internal-alert-token}
       INTERNAL_API_TOKEN: ${INTERNAL_API_TOKEN:-datasonar-internal-token}
       FRONTEND_URL: http://localhost:3000
-      SMTP_HOST: mailpit
-      SMTP_PORT: "1025"
-      SMTP_FROM: no-reply@datasonar.local
+      SMTP_HOST: ${SMTP_HOST:-mailpit}
+      SMTP_PORT: ${SMTP_PORT:-1025}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      SMTP_SECURE: ${SMTP_SECURE:-false}
+      SMTP_FROM: ${SMTP_FROM:-no-reply@datasonar.local}
       AUDIT_RETENTION_DAYS: "90"
     depends_on:
       postgres:
@@ -377,6 +383,34 @@
       quality-engine:
         condition: service_started
       alert-service:
+        condition: service_started
+    restart: unless-stopped
+    networks:
+      - datasonar-network
+
+  # ============================================
+  # FRONTEND
+  # ============================================
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_GATEWAY_API_URL: http://localhost:3100/api/v1
+        NEXT_PUBLIC_INGESTION_API_URL: http://localhost:3001/api/v1
+        NEXT_PUBLIC_DASHBOARD_API_URL: http://localhost:4001/api
+        NEXT_PUBLIC_WS_URL: ws://localhost:4000
+    container_name: datasonar-frontend
+    ports:
+      - "3000:3000"
+    volumes:
+      # Serve the latest DataSonar-Local.zip without rebuilding the image.
+      - ./frontend/public/downloads:/app/public/downloads:ro
+    depends_on:
+      gateway:
+        condition: service_started
+      dashboard-api:
         condition: service_started
     restart: unless-stopped
     networks:
@@ -436,6 +470,12 @@
     volumes:
       - ./monitoring/elk/elasticsearch/elasticsearch.yml:/usr/share/elasticsearch/config/elasticsearch.yml:ro
       - elasticsearch-data:/usr/share/elasticsearch/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs http://localhost:9200/_cluster/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
     networks:
       - datasonar-network
     restart: unless-stopped
@@ -451,7 +491,21 @@
     volumes:
       - ./monitoring/elk/logstash/pipeline:/usr/share/logstash/pipeline:ro
     depends_on:
-      - elasticsearch
+      elasticsearch:
+        condition: service_healthy
+    networks:
+      - datasonar-network
+    restart: unless-stopped
+
+  vector:
+    image: timberio/vector:0.42.0-alpine
+    container_name: datasonar-vector
+    profiles: ["observability"]
+    volumes:
+      - ./monitoring/elk/vector/vector.yml:/etc/vector/vector.yaml:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    depends_on:
+      - logstash
     networks:
       - datasonar-network
     restart: unless-stopped
@@ -468,10 +522,30 @@
     volumes:
       - ./monitoring/elk/kibana/kibana.yml:/usr/share/kibana/config/kibana.yml:ro
     depends_on:
-      - elasticsearch
+      elasticsearch:
+        condition: service_healthy
     networks:
       - datasonar-network
     restart: unless-stopped
+
+  # One-shot helper: creates the Kibana data view for the log index.
+  kibana-setup:
+    image: curlimages/curl:8.10.1
+    container_name: datasonar-kibana-setup
+    profiles: ["observability"]
+    depends_on:
+      - kibana
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        until curl -fs http://kibana:5601/api/status >/dev/null; do sleep 5; done
+        curl -s -o /dev/null -X POST http://kibana:5601/api/data_views/data_view \
+          -H 'kbn-xsrf: true' -H 'Content-Type: application/json' \
+          -d '{"data_view":{"title":"datasonar-logs-*","name":"DataSonar logs","timeFieldName":"@timestamp"}}' || true
+        echo "Kibana data view Datasonar logs is ready"
+    networks:
+      - datasonar-network
+    restart: "no"
 
 
 # ============================================
@@ -485,6 +559,7 @@ volumes:
   postgres-data:
   mongodb-data:
   redis-data:
+  anomaly-models:
   prometheus-data:
   grafana-data:
   elasticsearch-data:

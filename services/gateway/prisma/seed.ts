@@ -36,6 +36,7 @@ async function main() {
       lastName: 'User',
       role: Role.ADMIN,
       status: AccountStatus.ACTIVE,
+      emailVerified: true,
     },
   });
   console.log(`  Admin user ready: ${admin.email}`);
@@ -57,6 +58,7 @@ async function main() {
       lastName: 'Viewer',
       role: Role.VIEWER,
       status: AccountStatus.ACTIVE,
+      emailVerified: true,
     },
   });
   console.log(`  Viewer user created: ${viewer.email}`);

@@ -41,14 +41,8 @@ export class AlertConfigRepository {
     this.pool = new Pool({ connectionString: databaseUrl });
   }
 
-  async listActiveRules(): Promise<AlertRule[]> {
-    const result = await this.pool.query(
-      `SELECT id, name, channel, destination, "severityFilter", "sourceFilter", cooldown_minutes
-       FROM alert_configs
-       WHERE is_active = true`
-    );
-
-    return result.rows.map((row) => ({
+  private mapRow(row: Record<string, unknown>): AlertRule {
+    return {
       id: String(row.id),
       name: String(row.name),
       channel: String(row.channel) as AlertChannel,
@@ -56,7 +50,33 @@ export class AlertConfigRepository {
       severityFilter: parsePgTextArray(row.severityFilter),
       sourceFilter: parsePgTextArray(row.sourceFilter),
       cooldownMinutes: Number(row.cooldown_minutes) || 15,
-    }));
+    };
+  }
+
+  async listActiveRules(): Promise<AlertRule[]> {
+    const result = await this.pool.query(
+      `SELECT id, name, channel, destination, "severityFilter", "sourceFilter", cooldown_minutes
+       FROM alert_configs
+       WHERE is_active = true`
+    );
+
+    return result.rows.map((row) => this.mapRow(row));
+  }
+
+  async getRuleById(id: string): Promise<AlertRule | null> {
+    try {
+      const result = await this.pool.query(
+        `SELECT id, name, channel, destination, "severityFilter", "sourceFilter", cooldown_minutes
+         FROM alert_configs
+         WHERE id = $1`,
+        [id]
+      );
+      const row = result.rows[0];
+      return row ? this.mapRow(row) : null;
+    } catch {
+      // Invalid UUID or database error: treat as not found.
+      return null;
+    }
   }
 
   async healthcheck(): Promise<boolean> {

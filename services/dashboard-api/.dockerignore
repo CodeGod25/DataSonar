@@ -1,0 +1,9 @@
+node_modules
+dist
+coverage
+src/__tests__
+src/generated
+.env
+.env.*
+*.log
+*.tsbuildinfo

@@ -1,0 +1,129 @@
+$ErrorActionPreference = 'Stop'
+
+# Build a one-click local package: a zip the user unzips and starts with Start-DataSonar.cmd.
+# The package needs only Docker Desktop on the target PC. All services, the frontend included, run in Docker.
+
+$root = $PSScriptRoot
+$dist = Join-Path $root 'dist'
+$stage = Join-Path $dist 'DataSonar-Local'
+$zipPath = Join-Path $dist 'DataSonar-Local.zip'
+
+Write-Host "[package] Preparing staging folder..." -ForegroundColor Cyan
+if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
+if (Test-Path $zipPath) { Remove-Item -Force $zipPath }
+New-Item -ItemType Directory -Path $stage -Force | Out-Null
+
+$files = @(
+    'docker-compose.yml',
+    'docker-compose.registry.yml',
+    'build-installer.ps1',
+    'start-datasonar.ps1',
+    'stop-datasonar.ps1',
+    'Start-DataSonar.cmd',
+    'Stop-DataSonar.cmd',
+    'start-datasonar.sh',
+    'stop-datasonar.sh',
+    '.env.example',
+    'README.md',
+    'end_to_end_test.py'
+)
+
+foreach ($file in $files) {
+    Copy-Item (Join-Path $root $file) (Join-Path $stage $file)
+}
+
+Write-Host "[package] Copying scripts, monitoring config, services and frontend..." -ForegroundColor Cyan
+
+$excludeDirs = 'node_modules', 'dist', 'build', 'coverage', '.next', '__pycache__', '.pytest_cache', '.venv', 'venv', '.git', '.swc', 'downloads'
+$excludeFiles = '.env', '.env.local', '*.pyc', '*.pkl', '*.h5', '*.pt', '*.joblib', '*.pickle', '*.tsbuildinfo', '*.log'
+
+function Copy-Tree {
+    param([string]$Source, [string]$Target)
+    New-Item -ItemType Directory -Path $Target -Force | Out-Null
+
+    Get-ChildItem -LiteralPath $Source -Force | ForEach-Object {
+        if ($_.PSIsContainer) {
+            if ($excludeDirs -contains $_.Name) { return }
+            Copy-Tree -Source $_.FullName -Target (Join-Path $Target $_.Name)
+        } else {
+            foreach ($pattern in $excludeFiles) {
+                if ($_.Name -like $pattern) { return }
+            }
+            Copy-Item -LiteralPath $_.FullName -Destination (Join-Path $Target $_.Name)
+        }
+    }
+}
+
+Copy-Tree (Join-Path $root 'scripts') (Join-Path $stage 'scripts')
+Copy-Tree (Join-Path $root 'installer') (Join-Path $stage 'installer')
+Copy-Tree (Join-Path $root 'monitoring') (Join-Path $stage 'monitoring')
+Copy-Tree (Join-Path $root 'services') (Join-Path $stage 'services')
+Copy-Tree (Join-Path $root 'frontend') (Join-Path $stage 'frontend')
+
+# frontend/.env.example is kept so users can create frontend/.env if needed.
+if (Test-Path (Join-Path $root 'frontend\.env.example')) {
+    Copy-Item (Join-Path $root 'frontend\.env.example') (Join-Path $stage 'frontend\.env.example')
+}
+
+$readme = @'
+DataSonar Local Package
+=======================
+
+Requirements:
+- Docker Desktop (running)
+
+Start on Windows:
+1. Double-click Start-DataSonar.cmd
+2. Wait for the browser to open http://localhost:3000
+
+Start on macOS or Linux:
+1. Run: chmod +x start-datasonar.sh
+2. Run: ./start-datasonar.sh
+
+The frontend runs in Docker. The first start takes a few minutes: Docker
+downloads images and builds the services. Later starts are faster.
+
+Accounts:
+Log in with the account that already exists in your local database. New
+accounts must verify their email address first; locally the link appears in
+Mailpit at http://localhost:8025.
+
+Dashboard pages:
+- Upload CSV: paste or pick a CSV file and send it to Ingestion.
+- Alert rules: create a rule and use Send test to check the destination.
+- ML models: see model status and baseline stats, and retrain a model.
+- Account: change password, create, rotate, and revoke API keys.
+
+Send test data:
+Use the curl command from the main guide, or run:
+  pip install requests
+  python end_to_end_test.py
+
+Stop on Windows: double-click Stop-DataSonar.cmd
+Stop on macOS/Linux: ./stop-datasonar.sh
+
+Optional tools:
+Mailpit inbox: http://localhost:8025
+Kafka UI:      http://localhost:8090
+RabbitMQ UI:   http://localhost:15672  (datasonar / datasonar_secret)
+
+Monitoring and logs (optional):
+docker compose --profile observability up -d
+Prometheus: http://localhost:9090
+Grafana:    http://localhost:3005  (admin / datasonar_grafana)
+Kibana:     http://localhost:5601  (open Analytics > Discover > DataSonar logs)
+'@
+
+Set-Content -Path (Join-Path $stage 'READ-ME-FIRST.txt') -Value $readme -Encoding ASCII
+
+Write-Host "[package] Creating zip..." -ForegroundColor Cyan
+Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $zipPath -CompressionLevel Optimal
+
+$sizeMb = [math]::Round((Get-Item $zipPath).Length / 1MB, 1)
+
+# Put a copy in the web UI so visitors can download it from the site.
+$downloadDir = Join-Path $root 'frontend\public\downloads'
+New-Item -ItemType Directory -Path $downloadDir -Force | Out-Null
+Copy-Item $zipPath (Join-Path $downloadDir 'DataSonar-Local.zip') -Force
+Write-Host "[package] Web UI copy: frontend\public\downloads\DataSonar-Local.zip" -ForegroundColor Green
+Write-Host "[package] Done: $zipPath ($sizeMb MB)" -ForegroundColor Green

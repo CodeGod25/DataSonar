@@ -34,6 +34,14 @@ export interface SafeApiKey {
 }
 
 export class ApiKeyService {
+  private buildRawKey(): { rawKey: string; prefix: string; keyHash: string } {
+    const randomPart = crypto.randomBytes(KEY_LENGTH).toString('hex').slice(0, KEY_LENGTH);
+    const prefix = randomPart.slice(0, PREFIX_LENGTH);
+    const rawKey = `${KEY_PREFIX}${randomPart}`;
+    const keyHash = crypto.createHash('sha256').update(rawKey).digest('hex');
+    return { rawKey, prefix, keyHash };
+  }
+
   /**
    * Generate a new API key for a user.
    * Returns the raw key once — it cannot be retrieved again.
@@ -44,13 +52,7 @@ export class ApiKeyService {
     scopes: string[],
     expiresInDays?: number
   ): Promise<ApiKeyWithRaw> {
-    // Generate the raw key
-    const randomPart = crypto.randomBytes(KEY_LENGTH).toString('hex').slice(0, KEY_LENGTH);
-    const prefix = randomPart.slice(0, PREFIX_LENGTH);
-    const rawKey = `${KEY_PREFIX}${randomPart}`;
-
-    // Hash the key for storage (SHA-256 — fast for lookup, not bcrypt)
-    const keyHash = crypto.createHash('sha256').update(rawKey).digest('hex');
+    const { rawKey, prefix, keyHash } = this.buildRawKey();
 
     // Compute expiry
     const expiresAt = expiresInDays
@@ -134,6 +136,56 @@ export class ApiKeyService {
       expiresAt: k.expiresAt,
       createdAt: k.createdAt,
     }));
+  }
+
+  /**
+   * Replace an active API key with a new secret. The old key stops working
+   * at once. The new key keeps the same name, scopes, and expiry.
+   */
+  async rotateApiKey(keyId: string, userId: string): Promise<ApiKeyWithRaw> {
+    const existing = await prisma.apiKey.findUnique({ where: { id: keyId } });
+
+    if (!existing) {
+      throw new AppError('API key not found', 404);
+    }
+    if (existing.userId !== userId) {
+      throw new AppError('Not authorized to rotate this key', 403);
+    }
+    if (!existing.isActive) {
+      throw new AppError('API key is already revoked', 400);
+    }
+
+    const { rawKey, prefix, keyHash } = this.buildRawKey();
+
+    const created = await prisma.$transaction(async (tx) => {
+      await tx.apiKey.update({
+        where: { id: keyId },
+        data: { isActive: false },
+      });
+      return tx.apiKey.create({
+        data: {
+          name: existing.name,
+          keyHash,
+          prefix,
+          userId,
+          scopes: existing.scopes,
+          expiresAt: existing.expiresAt,
+        },
+      });
+    });
+
+    logger.info('API key rotated', { userId, oldKeyId: keyId, newKeyId: created.id });
+
+    return {
+      id: created.id,
+      name: created.name,
+      prefix: created.prefix,
+      scopes: created.scopes,
+      isActive: created.isActive,
+      expiresAt: created.expiresAt,
+      createdAt: created.createdAt,
+      rawKey,
+    };
   }
 
   /**

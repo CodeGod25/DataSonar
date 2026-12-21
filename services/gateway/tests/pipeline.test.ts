@@ -5,6 +5,9 @@ import helmet from 'helmet';
 import cookieParser from 'cookie-parser';
 import authRoutes from '../src/routes/auth.routes';
 import pipelineRoutes from '../src/routes/pipeline.routes';
+import { PrismaClient } from '../src/generated/prisma/client';
+
+const prisma = new PrismaClient();
 
 function createTestApp() {
   const app = express();
@@ -33,8 +36,15 @@ beforeAll(async () => {
     lastName: 'Tester',
   });
 
+  // New accounts must verify their email before sign-in.
+  await prisma.user.update({ where: { email }, data: { emailVerified: true } });
+
   const res = await request(app).post('/api/v1/auth/login').send({ email, password });
   accessToken = res.body.data.tokens.accessToken;
+});
+
+afterAll(async () => {
+  await prisma.$disconnect();
 });
 
 describe('Pipeline API — Integration Tests', () => {

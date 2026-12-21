@@ -27,7 +27,7 @@ Accepted for presentation and publication at ASIACON 2026
 
 > Real-time data pipeline quality monitoring & anomaly detection platform
 
-[![CI](https://github.com/om-singh-D/DataSonar/actions/workflows/ci.yml/badge.svg)](https://github.com/om-singh-D/DataSonar/actions)
+[![CI](https://github.com/CodeGod25/DataSonar/actions/workflows/ci.yml/badge.svg)](https://github.com/CodeGod25/DataSonar/actions)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
 ## 🎯 Problem
@@ -44,8 +44,12 @@ DataSonar monitors data pipelines in real-time, detects anomalies using ML, and 
 - **6-Dimension Quality Scoring** — Completeness, accuracy, consistency, timeliness, validity, uniqueness
 - **ML Anomaly Detection** — Isolation Forest, EWMA + Z-score, DBSCAN
 - **Instant Alerts** — RabbitMQ-powered notifications with deduplication
+- **CSV Upload** — Pick a CSV file in the dashboard; it sends events to Ingestion
+- **Account Security** — Email verification, password reset, API key rotation, rate limits
+- **ML Model Management** — See model status and baseline stats, and retrain from the dashboard
 - **Interactive Dashboard** — Next.js real-time monitoring UI
-- **Full Observability** — Prometheus, Grafana, ELK Stack
+- **Full Observability** — Prometheus, Grafana, ELK Stack, and container log shipping
+- **One-Click Local Package** — Zip with Docker Compose, source, and start/stop scripts
 
 ## 🏗️ Architecture
 
@@ -99,7 +103,7 @@ datasonar/
 
 ```bash
 # Clone the repository
-git clone https://github.com/om-singh-D/DataSonar.git
+git clone https://github.com/CodeGod25/DataSonar.git
 cd DataSonar
 
 # Start all infrastructure services
@@ -109,13 +113,88 @@ docker-compose up -d
 docker-compose ps
 ```
 
-### Start Full App (PowerShell)
+### Start and stop everything (Docker)
 
-Use the launcher script to start Docker services, check API health, open the dashboard, and run the frontend dev server.
+The frontend and all services run in Docker. Only Docker Desktop is needed.
+
+Windows: double-click `Start-DataSonar.cmd`, or run:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\start-datasonar.ps1
 ```
+
+macOS and Linux:
+
+```bash
+chmod +x start-datasonar.sh
+./start-datasonar.sh
+```
+
+The launcher starts all services in Docker, checks Kafka and API health, and
+opens http://localhost:3000. If Kafka reports stale metadata, it resets the
+Kafka and ZooKeeper volumes and starts them again. Stop with
+`Stop-DataSonar.cmd` or `./stop-datasonar.sh`.
+
+### Downloadable local package
+
+`package-datasonar.ps1` builds `dist/DataSonar-Local.zip` and copies it to
+`frontend/public/downloads/DataSonar-Local.zip`. The landing page and the
+dashboard sidebar then offer a **Download local app** link.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\package-datasonar.ps1
+```
+
+The zip contains the compose file, source, monitoring configs, start/stop
+scripts for Windows, macOS, and Linux, and `READ-ME-FIRST.txt`. On the target
+PC, unzip it and run `Start-DataSonar.cmd` or `./start-datasonar.sh`. The first
+start builds the images on the target PC, so it needs internet. Later starts
+are faster.
+
+### Windows installer (optional)
+
+`build-installer.ps1` builds `dist/DataSonar-Setup-1.0.0.exe` with Inno Setup 6
+from the staged package in `dist/DataSonar-Local`. Install Inno Setup 6 from
+https://jrsoftware.org/isdl.php first. The installer installs for the current
+user, adds Start/Stop shortcuts, and needs no administrator rights.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\build-installer.ps1
+```
+
+The installer is unsigned by default, so Windows SmartScreen shows a warning.
+To sign it, install the Windows SDK (`signtool.exe`), set a code-signing
+certificate, and run the script again:
+
+```powershell
+$env:SIGN_CERT_PFX = 'C:\path\to\cert.pfx'
+$env:SIGN_CERT_PASS = 'your-cert-password'
+powershell -ExecutionPolicy Bypass -File .\build-installer.ps1
+```
+
+A trusted certificate must come from a certificate authority. A self-made
+certificate only removes the warning on PCs that trust it.
+
+### Published Docker images (GitHub Container Registry)
+
+The `Publish Images` workflow (`.github/workflows/publish-images.yml`) builds
+and pushes all seven application images to GitHub Container Registry. It runs
+on a `v*` tag push or manually from **Actions → Publish Images → Run workflow**.
+Images have the form
+`ghcr.io/<github-owner>/datasonar-<service>:latest` and `:sha-<commit>`.
+
+To run a PC from the published images without a local build, use the registry
+override file on top of `docker-compose.yml`:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.registry.yml pull
+docker compose -f docker-compose.yml -f docker-compose.registry.yml up -d --no-build
+```
+
+If your GitHub owner is not `CodeGod25`, change the image names in
+`docker-compose.registry.yml`. A new package in GHCR is private by default;
+make the packages public in GitHub if other people should pull them without a
+login (`docker login ghcr.io` is needed for private packages).
 
 ### Ports and Environment
 
@@ -126,6 +205,7 @@ powershell -ExecutionPolicy Bypass -File .\start-datasonar.ps1
 | Ingestion API | http://localhost:3001 |
 | Dashboard API | http://localhost:4001 |
 | Quality Engine | http://localhost:8000 |
+| Anomaly Detector (ML API) | http://localhost:8002 (health at `/health`, metrics at `/metrics`) |
 | Alert Service | http://localhost:8003 |
 | Mailpit (local mail catcher) | http://localhost:8025 (SMTP on port 1025) |
 
@@ -148,6 +228,23 @@ for this log. Old delivery rows are deleted after `DELIVERY_RETENTION_DAYS`
 (default 30). Failed sends retry with a growing delay (`ALERT_MAX_RETRIES`,
 default 3) and then move to the RabbitMQ dead letter queue.
 
+### Dashboard tools
+
+- **Upload CSV** (`/upload`) reads a CSV file in the browser, infers column
+  types, shows a preview, and sends one event to
+  `POST INGESTION_API_URL/ingest`. Limits: 5 MB and 5,000 rows per file. The
+  score then flows through Quality Engine and Anomaly Detector as usual.
+- **Alert rules** (`/settings/alerts`) has a **Send test** button on each rule.
+  It sends one sample alert to the rule destination, skips filters and the
+  cooldown, and records the result in the Delivery log.
+- **ML models** (`/ml`) lists the models saved on disk: loaded state, baseline
+  stats, history points, drift flag, file sizes, and a **Retrain** button
+  (EDITOR or ADMIN). Model files live in the `anomaly-models` Docker volume.
+  On first start the Anomaly Detector pre-trains the three baseline profiles,
+  so the page has data right away. The Anomaly Detector API serves
+  `GET /api/v1/models` and `POST /api/v1/models/{sourceId}/retrain` on port
+  8002. Dashboard API proxies them at `/api/models` behind the login token.
+
 ### Accounts, roles, and admin pages
 
 - Roles: `VIEWER` can read. `EDITOR` can also change pipelines and alert rules.
@@ -158,9 +255,21 @@ default 3) and then move to the RabbitMQ dead letter queue.
 deleted after `AUDIT_RETENTION_DAYS` (default 90).
 - **Forgot password** (`/forgot-password`) sends a 15-minute reset link by
   SMTP. Locally the email appears in Mailpit at http://localhost:8025.
-  Gateway email settings: `SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM`, `SMTP_USER`,
-  `SMTP_PASS`, and `FRONTEND_URL`.
-- **API keys** are created on the Account page. Set
+  Gateway email settings: `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`,
+  `SMTP_SECURE`, `SMTP_FROM`, and `FRONTEND_URL`. For a real SMTP server set
+  host, port, user, pass, and from. Use `SMTP_SECURE=true` for port 465
+  (implicit TLS); port 587 uses STARTTLS with `SMTP_SECURE=false`.
+- **Email verification:** new accounts receive a 24-hour verification link and
+  cannot sign in until they open it. The `/verify-email` page verifies the
+  token and can send a new link. Existing accounts were marked verified by the
+  `20260225000000_email_verification` migration. Verification emails use the
+  same SMTP settings as password reset.
+- **Rate limits:** login allows 10 failed tries per 15 minutes per IP address,
+  signup allows 20 accounts per hour, and password or verification-link
+  requests allow 5 per 15 minutes. A refresh token is tied to the current
+  password hash, so it stops working after a password change or reset.
+- **API keys** are created on the Account page, and can be rotated or revoked
+  there. Rotation gives a new secret and revokes the old key at once. Set
   `INGESTION_REQUIRE_API_KEY=true` on the ingestion service to require the
   `X-Api-Key` header on `/api/v1/ingest` and `/api/v1/ingest/batch`. Ingestion
   checks the key through the Gateway (`GATEWAY_URL`, `INTERNAL_API_TOKEN`).
@@ -185,11 +294,13 @@ cp frontend/.env.example frontend/.env
 
 ### Observability Stack
 
-Prometheus, Grafana, Elasticsearch, Logstash, and Kibana run under the optional
-`observability` profile. Each service exposes Prometheus metrics at `/metrics`.
+Prometheus, Grafana, Elasticsearch, Logstash, Kibana, Vector, and the
+`kibana-setup` helper run under the optional `observability` profile. All six
+application services expose Prometheus metrics at `/metrics`, including the
+Anomaly Detector on port 8002.
 
 ```bash
-docker compose --profile observability up -d prometheus grafana elasticsearch logstash kibana
+docker compose --profile observability up -d
 ```
 
 | Tool | URL | Credentials |
@@ -198,10 +309,25 @@ docker compose --profile observability up -d prometheus grafana elasticsearch lo
 | Grafana | http://localhost:3005 | admin / datasonar_grafana |
 | Kibana | http://localhost:5601 | none |
 
-The Grafana datasource and the `DataSonar Overview` dashboard load from
-`monitoring/grafana`. Logstash listens for JSON lines on TCP port 5000 and writes
-to the `datasonar-logs-*` index. Prometheus scrapes all five services from the
-Docker network.
+- Prometheus scrapes gateway, dashboard-api, ingestion, alert-service,
+  quality-engine, and anomaly-detector from the Docker network. The Grafana
+  datasource and two dashboards, `DataSonar Overview` (request rate, uptime,
+  5xx rate, quality-engine consumer) and `DataSonar Services` (anomaly events
+  and alerts per second, gateway routes, 4xx rate, alert-service and ingestion
+  routes), load from `monitoring/grafana`. Dashboard files are provisioned, so
+  edits made in the Grafana UI are not saved.
+- Vector (`monitoring/elk/vector`) reads Docker container logs through the
+  Docker socket and sends them as JSON lines to Logstash TCP port 5000. It
+  skips the monitoring containers so their own logs do not loop. Logstash
+  writes events to the `datasonar-logs-*` index.
+- The `kibana-setup` one-shot container creates the `DataSonar logs` data view
+  (`datasonar-logs-*`, time field `@timestamp`) when the profile starts. In
+  Kibana open **Analytics → Discover**, pick **DataSonar logs**, and filter by
+  `service` (for example `service: datasonar-gateway`) to read logs from every
+  container in one place.
+- To stop only the monitoring services:
+  `docker compose --profile observability stop prometheus grafana elasticsearch logstash kibana vector kibana-setup`.
+  A plain `docker compose stop` stops the whole project.
 
 Elasticsearch, Logstash, and Kibana need about 1.2 GB of memory together. On a
 small Docker VM (2 GB), stop the app stack before you start ELK, or run ELK on a
@@ -253,6 +379,24 @@ cd frontend && npm test && npx tsc --noEmit
 cd services/quality-engine && pytest
 cd services/anomaly-detector && pytest
 ```
+
+Browser end-to-end tests use Playwright against the running local stack:
+
+```bash
+cd frontend && npm run test:e2e
+```
+
+The tests check the package download link, sign in, the Upload CSV and ML
+models pages, the Alert rules page, and a CSV upload to Ingestion. Default
+login is `admin@datasonar.io` / `admin123!`; set `E2E_EMAIL`, `E2E_PASSWORD`,
+or `E2E_BASE_URL` to use another account or address. To use an installed Edge
+or Chrome instead of downloading Playwright browsers, set `PW_CHANNEL=msedge`
+or `PW_CHANNEL=chrome`.
+
+Docker builds use BuildKit cache mounts for npm and pip, `.dockerignore` files
+per service, and `node:22-alpine`. Node images install production dependencies
+only, and the gateway keeps the Prisma CLI at runtime so migrations do not
+download it at container start.
 
 ## 📅 Development Roadmap
 

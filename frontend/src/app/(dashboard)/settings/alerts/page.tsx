@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Trash2 } from 'lucide-react';
+import { Send, Trash2 } from 'lucide-react';
 import { PageContainer, PageHeader } from '@/components/layout/Page';
 import { useAuth } from '@/hooks/useAuth';
 import {
@@ -10,6 +10,7 @@ import {
   deleteAlertConfig,
   getApiErrorMessage,
   listAlertConfigs,
+  testAlertConfig,
   type AlertChannel,
   type AlertConfigItem,
   type AlertSeverity,
@@ -48,6 +49,12 @@ export default function AlertSettingsPage() {
   const [submitting, setSubmitting] = useState(false);
   const [message, setMessage] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [testingId, setTestingId] = useState<string | null>(null);
+  const [ruleMessage, setRuleMessage] = useState<{
+    id: string;
+    tone: 'ok' | 'error';
+    text: string;
+  } | null>(null);
 
   const toggleSeverity = (severity: AlertSeverity) => {
     setSelectedSeverities((current) =>
@@ -116,6 +123,24 @@ export default function AlertSettingsPage() {
     }
   };
 
+  const handleTest = async (config: AlertConfigItem) => {
+    setRuleMessage(null);
+    setTestingId(config.id);
+    try {
+      const result = await testAlertConfig(config.id);
+      setRuleMessage({ id: config.id, tone: 'ok', text: result.message });
+    } catch (err) {
+      setRuleMessage({
+        id: config.id,
+        tone: 'error',
+        text: getApiErrorMessage(err, 'Could not send test alert.'),
+      });
+    } finally {
+      setTestingId(null);
+    }
+  };
+
+  const canEdit = user?.role === 'ADMIN' || user?.role === 'EDITOR';
   const configs = configsQuery.data || [];
 
   return (
@@ -270,7 +295,7 @@ export default function AlertSettingsPage() {
           ) : (
             <ul className="mt-4 divide-y divide-line">
               {configs.map((config: AlertConfigItem) => (
-                <li key={config.id} className="flex items-start justify-between gap-3 py-4 first:pt-0 last:pb-0">
+                <li key={config.id} className="flex flex-wrap items-start justify-between gap-3 py-4 first:pt-0 last:pb-0">
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
                       <p className="text-sm font-medium text-ink">{config.name}</p>
@@ -297,16 +322,42 @@ export default function AlertSettingsPage() {
                         : 'All sources'}{' '}
                       · Cooldown {config.cooldownMinutes} min
                     </p>
+                    {ruleMessage?.id === config.id && (
+                      <p
+                        role={ruleMessage.tone === 'error' ? 'alert' : 'status'}
+                        className={
+                          ruleMessage.tone === 'error'
+                            ? 'mt-2 text-xs text-crit'
+                            : 'mt-2 text-xs text-ok'
+                        }
+                      >
+                        {ruleMessage.text}
+                      </p>
+                    )}
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => handleDelete(config.id)}
-                    disabled={deletingId === config.id}
-                    aria-label={`Delete ${config.name}`}
-                    className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-crit/30 text-crit transition-colors hover:bg-crit-soft disabled:opacity-60"
-                  >
-                    <Trash2 className="h-4 w-4" aria-hidden="true" />
-                  </button>
+                  <div className="flex shrink-0 items-center gap-2">
+                    {canEdit && (
+                      <button
+                        type="button"
+                        onClick={() => handleTest(config)}
+                        disabled={testingId === config.id}
+                        aria-label={`Send test alert for ${config.name}`}
+                        className="inline-flex h-9 items-center gap-1.5 rounded-full border border-ink/15 bg-surface px-3 text-xs font-medium text-ink transition-colors hover:border-ink/30 active:scale-[0.98] disabled:opacity-60"
+                      >
+                        <Send className="h-3.5 w-3.5" aria-hidden="true" />
+                        {testingId === config.id ? 'Sending...' : 'Send test'}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => handleDelete(config.id)}
+                      disabled={deletingId === config.id}
+                      aria-label={`Delete ${config.name}`}
+                      className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-crit/30 text-crit transition-colors hover:bg-crit-soft disabled:opacity-60"
+                    >
+                      <Trash2 className="h-4 w-4" aria-hidden="true" />
+                    </button>
+                  </div>
                 </li>
               ))}
             </ul>

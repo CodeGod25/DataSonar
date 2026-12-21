@@ -44,7 +44,8 @@ export const config = {
     },
   },
   logging: {
-    level: process.env.LOG_LEVEL || 'info',
+    // Winston levels are lowercase; compose files commonly pass INFO or DEBUG.
+    level: (process.env.LOG_LEVEL || 'info').toLowerCase(),
   },
   telemetry: {
     enabled: ['1', 'true', 'yes', 'on'].includes(

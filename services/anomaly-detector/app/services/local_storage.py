@@ -5,6 +5,7 @@ from __future__ import annotations
 import io
 import json
 import logging
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -81,3 +82,31 @@ class LocalModelStorage:
             for d in self._model_dir.iterdir()
             if d.is_dir() and (d / "isolation_forest.joblib").exists()
         )
+
+    def list_baseline_sources(self) -> list[str]:
+        """Return source IDs that have a saved baseline JSON file."""
+        if not self._baseline_dir.exists():
+            return []
+        return sorted(p.stem for p in self._baseline_dir.glob("*.json"))
+
+    def list_artifacts(self, source_id: str) -> list[dict[str, Any]]:
+        """Describe files saved for one source: name, size, and last change."""
+        artifacts: list[dict[str, Any]] = []
+        candidates = [
+            (self._model_dir / source_id / "isolation_forest.joblib", "isolation_forest.joblib"),
+            (self._model_dir / source_id / "history.joblib", "history.joblib"),
+            (self._baseline_dir / f"{source_id}.json", "baseline.json"),
+        ]
+        for path, name in candidates:
+            if path.exists():
+                stat = path.stat()
+                artifacts.append(
+                    {
+                        "name": name,
+                        "sizeBytes": stat.st_size,
+                        "modifiedAt": datetime.fromtimestamp(
+                            stat.st_mtime, tz=timezone.utc
+                        ).isoformat(),
+                    }
+                )
+        return artifacts

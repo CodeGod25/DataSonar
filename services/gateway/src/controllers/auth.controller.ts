@@ -1,8 +1,6 @@
 import { Request, Response } from 'express';
 import { AuthService, AppError } from '../services/auth.service';
 import { logger } from '../utils/logger';
-import jwt from 'jsonwebtoken';
-import { config } from '../config';
 
 const authService = new AuthService();
 
@@ -16,10 +14,10 @@ export class AuthController {
 
       res.status(201).json({
         status: 'success',
-        message: 'User registered successfully',
+        message: 'Account created. Check your email to verify it before you sign in.',
         data: {
           user: result.user,
-          tokens: result.tokens,
+          verificationSent: result.verificationSent,
         },
       });
     } catch (error) {
@@ -145,15 +143,7 @@ export class AuthController {
         return;
       }
 
-      const payload = jwt.verify(refreshToken, config.jwt.secret) as { userId: string; type: string };
-
-      if (payload.type !== 'refresh') {
-        res.status(401).json({ status: 'error', message: 'Invalid token type' });
-        return;
-      }
-
-      const user = await authService.getProfile(payload.userId);
-      const tokens = authService.generateTokens(user as any);
+      const tokens = await authService.refreshTokens(refreshToken);
 
       res.status(200).json({
         status: 'success',
@@ -167,6 +157,42 @@ export class AuthController {
       }
       logger.error('Token refresh failed', { error });
       res.status(401).json({ status: 'error', message: 'Invalid or expired refresh token' });
+    }
+  }
+
+  /**
+   * POST /api/v1/auth/verify-email
+   */
+  async verifyEmail(req: Request, res: Response): Promise<void> {
+    try {
+      await authService.verifyEmail(req.body.token);
+      res.status(200).json({
+        status: 'success',
+        message: 'Email verified. You can sign in now.',
+      });
+    } catch (error) {
+      if (error instanceof AppError) {
+        res.status(error.statusCode).json({ status: 'error', message: error.message });
+        return;
+      }
+      logger.error('Email verification failed', { error });
+      res.status(500).json({ status: 'error', message: 'Could not verify the email' });
+    }
+  }
+
+  /**
+   * POST /api/v1/auth/resend-verification
+   */
+  async resendVerification(req: Request, res: Response): Promise<void> {
+    try {
+      await authService.resendVerification(req.body.email);
+      res.status(200).json({
+        status: 'success',
+        message: 'If this email needs verification, a new link is on its way.',
+      });
+    } catch (error) {
+      logger.error('Resend verification failed', { error });
+      res.status(500).json({ status: 'error', message: 'Could not send the verification email' });
     }
   }
 
