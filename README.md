@@ -45,6 +45,9 @@ DataSonar monitors data pipelines in real-time, detects anomalies using ML, and 
 - **ML Anomaly Detection** — Isolation Forest, EWMA + Z-score, DBSCAN
 - **Instant Alerts** — RabbitMQ-powered notifications with deduplication
 - **CSV Upload** — Pick a CSV file in the dashboard; it sends events to Ingestion
+- **Schema History** — Each pipeline keeps its last schema. Field adds, removes and type changes appear in the Schema evolution card
+- **Database Connector** — Read rows from a PostgreSQL or MySQL database with a read-only SELECT query, on a schedule or on demand
+- **Metric Alert Rules** — Alert when a pipeline value (quality score, record count, anomalies, no events) crosses a threshold
 - **Account Security** — Email verification, password reset, API key rotation, rate limits
 - **ML Model Management** — See model status and baseline stats, and retrain from the dashboard
 - **Interactive Dashboard** — Next.js real-time monitoring UI
@@ -345,6 +348,88 @@ Elasticsearch, Logstash, and Kibana need about 1.2 GB of memory together. On a
 small Docker VM (2 GB), stop the app stack before you start ELK, or run ELK on a
 larger machine.
 
+### Database Connector
+
+A pipeline with source type `database` can read rows from an external
+PostgreSQL or MySQL/MariaDB database. The connector runs inside
+`ingestion-service` and reads from the pipeline's `sourceConfig`:
+
+```json
+{
+  "engine": "postgres",
+  "host": "db.company.local",
+  "port": 5432,
+  "database": "sales",
+  "user": "readonly_user",
+  "password": "secret",
+  "ssl": false,
+  "query": "SELECT id, customer_id, amount, status, created_at FROM orders",
+  "intervalSeconds": 300,
+  "maxRows": 500
+}
+```
+
+- In the dashboard, open **Pipelines → New pipeline**, choose `database`, fill in
+the connection fields, and click **Test connection**. The same fields appear
+when you edit a database pipeline.
+- The query must be one `SELECT` or `WITH` statement. The connector runs it in a
+read-only transaction, takes a row count, and keeps up to `maxRows` rows
+(default 500, max 5000) as the event sample. The event is sent to Kafka like any
+other ingestion event.
+- `intervalSeconds` is the schedule. Use `0` for manual runs only. The pipeline
+status must be `ACTIVE`. On the pipeline page, **Run now** runs one connector
+pass and shows the last result, rows read, and any error.
+- Connection details, including the password, are stored in the DataSonar
+PostgreSQL database (`pipelines.source_config`). Use a read-only database user
+with access only to the tables you want to check.
+- Last run state is stored in the `connector_state` table (gateway migration).
+- API: `POST /api/v1/pipelines/connector/test` (test details),
+`POST /api/v1/pipelines/:id/connector/run` (run now), and
+`GET /api/v1/pipelines/:id/connector` (status). Writes need the EDITOR or ADMIN
+role. Ingestion calls the connector routes with `INTERNAL_API_TOKEN`.
+
+### Schema History
+
+The quality engine saves the last schema of each pipeline in the `schema_snapshots`
+collection in MongoDB. On each new event it compares the schema with the saved one.
+When a field is added, removed or changes type, it writes a row to `schema_events`.
+The pipeline detail page shows the latest rows in the **Schema evolution** card.
+
+- The schema comes from the event `schema` field. If the event has no `schema`,
+the quality engine builds one from the records (first non-null value per field).
+- The first schema for a pipeline is the baseline. It records no events.
+- An event with zero rows is ignored, so it does not remove fields.
+- If a schema change is found, the event is marked `schemaChanged` for the
+anomaly detector.
+
+### Metric Alert Rules
+
+The **Alert rules** page has a second section, **Alert rules on metrics**. A
+metric rule watches one pipeline value and sends an alert to its own channel and
+destination when the value crosses a threshold:
+
+| Metric | Value checked in the window |
+|--------|-----------------------------|
+| `quality_score` | Latest composite quality score, 0-100 |
+| `record_count` | Total records in quality reports |
+| `anomaly_count` | Anomalies detected |
+| `no_events` | Fires when no quality report arrived in the window |
+
+- Set the pipeline name (leave empty to check all pipelines), condition
+  (`lt` or `gt`), threshold, window in minutes, severity, channel
+  (`EMAIL`, `SLACK`, `WEBHOOK`), destination, and cooldown.
+- `alert-service` evaluates active rules every 60 seconds
+  (`METRIC_RULES_INTERVAL_MS`). A rule fires at most once per source during its
+  cooldown. Sent and failed alerts appear in the **Delivery log**.
+- Use **Send test** on a rule to check its destination without a real trigger.
+- Data comes from the `quality_reports` and `anomalies` collections in MongoDB.
+  Anomaly alerts and metric alerts use separate rule tables
+  (`alert_configs` and `metric_alert_rules`).
+- API: `GET/POST/PATCH/DELETE /api/v1/metric-alert-rules` and
+  `POST /api/v1/metric-alert-rules/:id/test`. The alert service also exposes
+  `POST /api/v1/metric-rules/evaluate` (protected by `ALERT_SERVICE_TOKEN`) to
+  evaluate all rules once now.
+
 ### Kubernetes and Terraform
 
 - Raw manifests: `infra/k8s/base` with overlays in `infra/k8s/overlays/{dev,staging,prod}`
@@ -421,6 +506,8 @@ download it at container start.
 - [x] Alert Service (RabbitMQ)
 - [x] Dashboard (Next.js)
 - [x] Observability (Prometheus + ELK)
+- [x] Database connector (PostgreSQL, MySQL)
+- [x] Alert rules on metrics
 - [x] Kubernetes deployment
 
 ## 📄 License

@@ -23,6 +23,10 @@ export type AppConfig = {
   deliveryRetentionDays: number;
   maxRetries: number;
   retryBaseDelayMs: number;
+  mongodbUri: string;
+  mongodbDbName: string;
+  metricRulesEnabled: boolean;
+  metricRulesIntervalMs: number;
 };
 
 const nodeEnv = process.env.NODE_ENV ?? 'development';
@@ -70,4 +74,12 @@ export const config: AppConfig = {
   deliveryRetentionDays: Number(process.env.DELIVERY_RETENTION_DAYS ?? 30),
   maxRetries: Number(process.env.ALERT_MAX_RETRIES ?? 3),
   retryBaseDelayMs: Number(process.env.ALERT_RETRY_DELAY_MS ?? 2000),
+  mongodbUri:
+    process.env.MONGODB_URI ??
+    'mongodb://datasonar:datasonar_secret@localhost:27018/datasonar?authSource=admin',
+  mongodbDbName: process.env.MONGODB_DB_NAME ?? 'datasonar',
+  metricRulesEnabled: ['1', 'true', 'yes', 'on'].includes(
+    String(process.env.METRIC_RULES_ENABLED ?? 'true').toLowerCase()
+  ),
+  metricRulesIntervalMs: Math.max(5000, Number(process.env.METRIC_RULES_INTERVAL_MS ?? 60000)),
 };

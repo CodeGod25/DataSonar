@@ -4,6 +4,7 @@ Stores and queries QualityReport documents.
 """
 from __future__ import annotations
 
+from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
 from motor.motor_asyncio import AsyncIOMotorClient, AsyncIOMotorDatabase
@@ -12,6 +13,7 @@ from pymongo import DESCENDING
 from app.core.config import get_settings
 from app.core.logger import get_logger
 from app.schemas.event import QualityReport
+from app.services.schema_history import diff_schemas
 
 logger = get_logger(__name__)
 _settings = get_settings()
@@ -33,6 +35,11 @@ class MongoDBService:
             [("composite_score", DESCENDING)]
         )
         await self._db[_settings.mongodb_collection].create_index("event_id", unique=True)
+        # Schema history: last known schema per source and field change events.
+        await self._db["schema_snapshots"].create_index("source_id", unique=True)
+        await self._db["schema_events"].create_index(
+            [("source_id", DESCENDING), ("detectedAt", DESCENDING)]
+        )
         logger.info("MongoDB connected", db=_settings.mongodb_db_name)
 
     async def disconnect(self) -> None:
@@ -43,6 +50,84 @@ class MongoDBService:
     @property
     def collection(self):
         return self._db[_settings.mongodb_collection]
+
+    async def track_schema(
+        self,
+        source_id: str,
+        source_name: str,
+        event_id: str,
+        schema: Dict[str, str],
+    ) -> List[Dict[str, str]]:
+        """Compare a schema with the last one for a source and save changes.
+
+        The first schema for a source becomes the baseline and records no
+        events. Empty schemas are ignored so that a run with zero rows does
+        not remove all fields.
+        """
+        if not schema:
+            return []
+
+        snapshots = self._db["schema_snapshots"]
+        previous_doc = await snapshots.find_one({"source_id": source_id})
+        previous = previous_doc.get("schema", {}) if previous_doc else None
+        now_iso = datetime.now(timezone.utc).isoformat()
+
+        if previous is None:
+            await snapshots.update_one(
+                {"source_id": source_id},
+                {
+                    "$set": {
+                        "source_id": source_id,
+                        "source_name": source_name,
+                        "schema": schema,
+                        "updated_at": now_iso,
+                    }
+                },
+                upsert=True,
+            )
+            return []
+
+        changes = diff_schemas(previous, schema)
+        if not changes:
+            return []
+
+        docs = []
+        for change in changes:
+            doc: Dict[str, Any] = {
+                "source_id": source_id,
+                "sourceId": source_id,
+                "source_name": source_name,
+                "sourceName": source_name,
+                "event_id": event_id,
+                "eventId": event_id,
+                "field": change["field"],
+                "changeType": change["changeType"],
+                "detectedAt": now_iso,
+                "timestamp": now_iso,
+            }
+            if "oldType" in change:
+                doc["oldType"] = change["oldType"]
+            if "newType" in change:
+                doc["newType"] = change["newType"]
+            docs.append(doc)
+
+        await self._db["schema_events"].insert_many(docs)
+        await snapshots.update_one(
+            {"source_id": source_id},
+            {
+                "$set": {
+                    "source_name": source_name,
+                    "schema": schema,
+                    "updated_at": now_iso,
+                }
+            },
+        )
+        logger.info(
+            "Schema changes saved",
+            source_id=source_id,
+            changes=len(changes),
+        )
+        return changes
 
     async def save_quality_report(self, report: QualityReport) -> str:
         """Insert a quality report. Returns the inserted document ID."""

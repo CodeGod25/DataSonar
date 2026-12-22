@@ -3,7 +3,7 @@
 import { useState, type CSSProperties } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowLeftRight,
   ArrowRight,
@@ -12,13 +12,19 @@ import {
   FileCode2,
   Minus,
   Pencil,
+  Play,
   Plus,
   Trash2,
 } from 'lucide-react';
 import { PageContainer, PageError, PageLoading } from '@/components/layout/Page';
 import { usePipelineDetail } from '@/hooks/useDashboardData';
 import { canEditPipelines, useAuth } from '@/hooks/useAuth';
-import { deletePipeline, getApiErrorMessage } from '@/lib/gateway';
+import {
+  deletePipeline,
+  getApiErrorMessage,
+  getConnectorStatus,
+  runConnector,
+} from '@/lib/gateway';
 import {
   cn,
   formatDate,
@@ -47,6 +53,126 @@ function changeKind(changeType: string) {
   if (value.includes('REMOV')) return 'removed';
   if (value.includes('TYPE')) return 'type';
   return 'other';
+}
+
+function ConnectorPanel({ pipelineId, canRun }: { pipelineId: string; canRun: boolean }) {
+  const queryClient = useQueryClient();
+  const [running, setRunning] = useState(false);
+  const [message, setMessage] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
+
+  const { data, isLoading, error } = useQuery({
+    queryKey: ['connector-status', pipelineId],
+    queryFn: () => getConnectorStatus(pipelineId),
+    retry: false,
+    refetchInterval: 15000,
+  });
+
+  const handleRun = async () => {
+    setRunning(true);
+    setMessage(null);
+    try {
+      const result = await runConnector(pipelineId);
+      setMessage({
+        tone: 'ok',
+        text: `Run finished: ${result.rows} rows read (${result.sampleRows} kept in the sample).`,
+      });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['connector-status', pipelineId] }),
+        queryClient.invalidateQueries({ queryKey: ['pipelines', pipelineId] }),
+        queryClient.invalidateQueries({ queryKey: ['pipelines'] }),
+      ]);
+    } catch (err) {
+      setMessage({
+        tone: 'error',
+        text: getApiErrorMessage(err, 'Connector run failed.'),
+      });
+    } finally {
+      setRunning(false);
+    }
+  };
+
+  const state = data?.state ?? null;
+
+  return (
+    <section
+      className="motion-rise rounded-3xl border border-line bg-surface p-6 shadow-sm sm:p-7"
+      style={delay(40)}
+    >
+      <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 className="text-lg font-semibold tracking-[-0.01em] text-ink">Database connector</h2>
+          <p className="mt-0.5 text-xs text-ink-muted">
+            Reads rows from your database with the SELECT query in the pipeline settings.
+          </p>
+        </div>
+        {canRun && (
+          <button
+            type="button"
+            onClick={handleRun}
+            disabled={running}
+            className="inline-flex h-10 items-center gap-2 rounded-full bg-accent px-4 text-sm font-medium text-white transition-colors hover:bg-accent-strong active:scale-[0.98] disabled:opacity-60"
+          >
+            <Play className="h-3.5 w-3.5" aria-hidden="true" />
+            {running ? 'Running...' : 'Run now'}
+          </button>
+        )}
+      </div>
+
+      {isLoading ? (
+        <p className="text-sm text-ink-muted">Loading connector status...</p>
+      ) : error ? (
+        <p role="alert" className="rounded-2xl border border-crit/20 bg-crit-soft px-4 py-3 text-sm text-crit">
+          {getApiErrorMessage(error, 'Could not load connector status.')}
+        </p>
+      ) : !state ? (
+        <p className="rounded-2xl border border-dashed border-line-strong bg-canvas px-4 py-6 text-center text-sm text-ink-muted">
+          No connector runs yet. Set host, user and a SELECT query in the pipeline settings, then click Run now.
+        </p>
+      ) : (
+        <dl className="grid grid-cols-2 gap-x-6 gap-y-3 text-sm sm:grid-cols-4">
+          <div>
+            <dt className="text-xs text-ink-muted">Last result</dt>
+            <dd className={cn('font-medium', state.lastStatus === 'SUCCESS' ? 'text-ok' : 'text-crit')}>
+              {state.lastStatus === 'SUCCESS' ? 'Success' : 'Failed'}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-xs text-ink-muted">Last run</dt>
+            <dd className="font-mono text-xs text-ink">
+              {state.lastRunAt ? formatDateTime(state.lastRunAt) : 'Never'}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-xs text-ink-muted">Rows read</dt>
+            <dd className="font-mono text-xs text-ink tabular-nums">{state.lastRows ?? 0}</dd>
+          </div>
+          <div>
+            <dt className="text-xs text-ink-muted">Runs</dt>
+            <dd className="font-mono text-xs text-ink tabular-nums">{state.totalRuns}</dd>
+          </div>
+        </dl>
+      )}
+
+      {state?.lastStatus === 'FAILED' && state.lastError && (
+        <p role="alert" className="mt-4 break-words rounded-2xl border border-crit/20 bg-crit-soft px-4 py-3 font-mono text-xs text-crit">
+          {state.lastError}
+        </p>
+      )}
+
+      {message && (
+        <p
+          role={message.tone === 'error' ? 'alert' : 'status'}
+          className={
+            message.tone === 'error'
+              ? 'mt-4 rounded-2xl border border-crit/20 bg-crit-soft px-4 py-3 text-sm text-crit'
+              : 'mt-4 rounded-2xl border border-ok/20 bg-ok-soft px-4 py-3 text-sm text-ok'
+          }
+        >
+          {message.text}
+        </p>
+      )}
+    </section>
+  );
 }
 
 export default function PipelineDetailsPage() {
@@ -183,6 +309,10 @@ export default function PipelineDetailsPage() {
       )}
 
       <div className="space-y-4">
+        {pipeline.sourceType === 'database' && pipeline.registryId && (
+          <ConnectorPanel pipelineId={pipeline.registryId} canRun={editable} />
+        )}
+
         <section className="motion-rise rounded-3xl border border-line bg-surface p-6 shadow-sm sm:p-7" style={delay(60)}>
           <div className="mb-5 flex items-start justify-between gap-4">
             <div>

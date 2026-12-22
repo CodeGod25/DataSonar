@@ -240,6 +240,10 @@
       SERVICE_NAME: datasonar-alert-service
       SERVICE_PORT: 8003
       DATABASE_URL: postgresql://datasonar:datasonar_secret@postgres:5432/datasonar
+      MONGODB_URI: mongodb://datasonar:datasonar_secret@mongodb:27017/datasonar?authSource=admin
+      MONGODB_DB_NAME: datasonar
+      METRIC_RULES_ENABLED: ${METRIC_RULES_ENABLED:-true}
+      METRIC_RULES_INTERVAL_MS: ${METRIC_RULES_INTERVAL_MS:-60000}
       RABBITMQ_URL: amqp://datasonar:datasonar_secret@rabbitmq:5672/datasonar
       RABBITMQ_EXCHANGE: alerts.exchange
       RABBITMQ_ROUTING_KEY: alert.anomaly.detected
@@ -316,6 +320,7 @@
       NODE_ENV: development
       INGESTION_PORT: "3001"
       LOG_LEVEL: INFO
+      DATABASE_URL: postgresql://datasonar:datasonar_secret@postgres:5432/datasonar
       KAFKA_BROKERS: kafka:29092
       KAFKA_CLIENT_ID: datasonar-ingestion
       KAFKA_RAW_EVENTS_TOPIC: datasonar.raw-events
@@ -325,10 +330,13 @@
       INGESTION_REQUIRE_API_KEY: ${INGESTION_REQUIRE_API_KEY:-false}
       GATEWAY_URL: http://gateway:3000
       INTERNAL_API_TOKEN: ${INTERNAL_API_TOKEN:-datasonar-internal-token}
+      CONNECTOR_ENABLED: ${CONNECTOR_ENABLED:-true}
     depends_on:
       kafka:
         condition: service_healthy
       mongodb:
+        condition: service_healthy
+      postgres:
         condition: service_healthy
     restart: unless-stopped
     networks:

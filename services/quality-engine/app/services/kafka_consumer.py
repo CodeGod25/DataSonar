@@ -19,6 +19,7 @@ from app.core.logger import get_logger
 from app.schemas.event import EnrichedEvent
 from app.services.mongodb_service import mongodb_service
 from app.services.quality_scorer import score_event
+from app.services.schema_history import infer_schema
 
 logger = get_logger(__name__)
 _settings = get_settings()
@@ -223,6 +224,24 @@ class KafkaConsumerService:
         # Persist the complete quality report in MongoDB.
         await mongodb_service.save_quality_report(report)
 
+        # Track schema history: compare this schema with the last one for the
+        # source and save field changes. A failure here must not block scoring.
+        current_schema = event.data.schema_ or infer_schema(event.data.records)
+        schema_changes: list = []
+        try:
+            schema_changes = await mongodb_service.track_schema(
+                source_id=report.source_id,
+                source_name=report.source_name,
+                event_id=report.event_id,
+                schema=current_schema,
+            )
+        except Exception as exc:
+            logger.warning(
+                "Failed to track schema history",
+                source_id=report.source_id,
+                error=str(exc),
+            )
+
         if self._producer is None:
             raise RuntimeError("Kafka producer is not initialized")
 
@@ -236,6 +255,7 @@ class KafkaConsumerService:
                 "recordCount": report.record_count,
                 "schemaChanged": (
                     event.event_type.value.lower() == "schema_change"
+                    or bool(schema_changes)
                 ),
             },
             "quality": {

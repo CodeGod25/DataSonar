@@ -153,6 +153,66 @@ export interface UpdatePipelineInput {
   status?: 'ACTIVE' | 'PAUSED';
 }
 
+export type ConnectorEngine = 'postgres' | 'mysql';
+
+export interface ConnectorState {
+  pipelineId: string;
+  lastRunAt: string | null;
+  lastStatus: 'SUCCESS' | 'FAILED' | null;
+  lastError: string | null;
+  lastRows: number | null;
+  lastDurationMs: number | null;
+  lastEventId: string | null;
+  totalRuns: number;
+}
+
+export interface ConnectorStatus {
+  pipelineId: string;
+  pipeline: string;
+  status: string;
+  state: ConnectorState | null;
+}
+
+export interface ConnectorRunResult {
+  eventId: string;
+  rows: number;
+  sampleRows: number;
+  durationMs: number;
+}
+
+export type MetricRuleMetric = 'quality_score' | 'record_count' | 'anomaly_count' | 'no_events';
+export type MetricRuleComparator = 'lt' | 'gt';
+
+export interface MetricAlertRuleItem {
+  id: string;
+  name: string;
+  pipeline: string;
+  metric: MetricRuleMetric;
+  comparator: MetricRuleComparator;
+  threshold: number;
+  windowMinutes: number;
+  severity: AlertSeverity;
+  channel: AlertChannel;
+  destination: string;
+  cooldownMinutes: number;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface MetricAlertRuleInput {
+  name: string;
+  pipeline: string;
+  metric: MetricRuleMetric;
+  comparator: MetricRuleComparator;
+  threshold: number;
+  windowMinutes: number;
+  severity: AlertSeverity;
+  channel: AlertChannel;
+  destination: string;
+  cooldownMinutes: number;
+}
+
 export interface DeadLetterEvent {
   receivedAt: string;
   sourceId: string;
@@ -427,6 +487,30 @@ export async function deletePipeline(id: string): Promise<void> {
 }
 
 // ---------------------------------------------------------------------------
+// Database connector API
+// ---------------------------------------------------------------------------
+
+export async function getConnectorStatus(pipelineId: string): Promise<ConnectorStatus> {
+  const { data } = await gateway.get(`/pipelines/${pipelineId}/connector`);
+  return data.data as ConnectorStatus;
+}
+
+export async function runConnector(pipelineId: string): Promise<ConnectorRunResult> {
+  const { data } = await gateway.post(`/pipelines/${pipelineId}/connector/run`);
+  return data.data as ConnectorRunResult;
+}
+
+export async function testConnector(
+  sourceConfig: Record<string, unknown>
+): Promise<{ message: string; columns: string[] }> {
+  const { data } = await gateway.post('/pipelines/connector/test', sourceConfig);
+  return {
+    message: (data?.message as string) || 'Connection OK.',
+    columns: (data?.data?.columns as string[]) || [],
+  };
+}
+
+// ---------------------------------------------------------------------------
 // Alert settings API
 // ---------------------------------------------------------------------------
 
@@ -446,6 +530,31 @@ export async function deleteAlertConfig(id: string): Promise<void> {
 
 export async function testAlertConfig(id: string): Promise<{ message: string }> {
   const { data } = await gateway.post(`/alert-configs/${id}/test`);
+  return { message: (data?.message as string) || 'Test alert sent.' };
+}
+
+// ---------------------------------------------------------------------------
+// Metric alert rules API
+// ---------------------------------------------------------------------------
+
+export async function listMetricAlertRules(): Promise<MetricAlertRuleItem[]> {
+  const { data } = await gateway.get('/metric-alert-rules');
+  return (data.data.rules || []) as MetricAlertRuleItem[];
+}
+
+export async function createMetricAlertRule(
+  input: MetricAlertRuleInput
+): Promise<MetricAlertRuleItem> {
+  const { data } = await gateway.post('/metric-alert-rules', input);
+  return data.data.rule as MetricAlertRuleItem;
+}
+
+export async function deleteMetricAlertRule(id: string): Promise<void> {
+  await gateway.delete(`/metric-alert-rules/${id}`);
+}
+
+export async function testMetricAlertRule(id: string): Promise<{ message: string }> {
+  const { data } = await gateway.post(`/metric-alert-rules/${id}/test`);
   return { message: (data?.message as string) || 'Test alert sent.' };
 }
 

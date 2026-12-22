@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import { PrismaClient, Pipeline } from '../generated/prisma/client';
+import { config } from '../config';
 import { AppError } from '../services/auth.service';
 import { writeAuditLog } from '../services/audit.service';
 import { logger } from '../utils/logger';
@@ -204,6 +205,141 @@ export class PipelineController {
         status: 'error',
         message: 'Failed to update pipeline',
       });
+    }
+  }
+
+  /**
+   * GET /api/v1/pipelines/:id/connector
+   * Last connector run state for a database pipeline.
+   */
+  async connectorStatus(req: Request, res: Response): Promise<void> {
+    try {
+      const id = req.params.id as string;
+      const pipeline = await prisma.pipeline.findUnique({ where: { id } });
+      if (!pipeline) {
+        res.status(404).json({ status: 'error', message: 'Pipeline not found' });
+        return;
+      }
+
+      const upstream = await fetch(
+        `${config.services.ingestion}/api/v1/connectors/${encodeURIComponent(id)}/status`,
+        {
+          headers: { 'x-internal-token': config.internal.apiToken },
+          signal: AbortSignal.timeout(10000),
+        }
+      );
+      const body = (await upstream.json().catch(() => ({}))) as {
+        status?: string;
+        message?: string;
+        data?: Record<string, unknown>;
+      };
+      if (!upstream.ok) {
+        res.status(upstream.status === 404 ? 404 : 502).json({
+          status: 'error',
+          message: body.message || 'Could not load connector status',
+        });
+        return;
+      }
+      res.status(200).json({ status: 'success', data: body.data ?? {} });
+    } catch (error) {
+      logger.error('Failed to get connector status', { error });
+      res.status(502).json({ status: 'error', message: 'Could not reach the ingestion service.' });
+    }
+  }
+
+  /**
+   * POST /api/v1/pipelines/:id/connector/run
+   * Run a database connector now.
+   */
+  async runConnector(req: Request, res: Response): Promise<void> {
+    try {
+      const id = req.params.id as string;
+      const pipeline = await prisma.pipeline.findUnique({ where: { id } });
+      if (!pipeline) {
+        res.status(404).json({ status: 'error', message: 'Pipeline not found' });
+        return;
+      }
+      if (pipeline.sourceType !== 'database') {
+        res.status(400).json({ status: 'error', message: 'This pipeline is not a database pipeline' });
+        return;
+      }
+
+      const upstream = await fetch(
+        `${config.services.ingestion}/api/v1/connectors/${encodeURIComponent(id)}/run`,
+        {
+          method: 'POST',
+          headers: { 'x-internal-token': config.internal.apiToken },
+          signal: AbortSignal.timeout(60000),
+        }
+      );
+      const body = (await upstream.json().catch(() => ({}))) as {
+        status?: string;
+        message?: string;
+        data?: Record<string, unknown>;
+      };
+
+      if (!upstream.ok) {
+        res.status(upstream.status >= 500 ? 502 : upstream.status).json({
+          status: 'error',
+          message: body.message || 'Connector run failed',
+        });
+        return;
+      }
+
+      await writeAuditLog({
+        userId: req.user!.userId,
+        action: 'UPDATE',
+        resource: 'pipeline_connector',
+        resourceId: id,
+        details: { action: 'run', name: pipeline.name },
+        ipAddress: req.ip,
+        userAgent: req.get('user-agent'),
+      });
+
+      res.status(200).json({ status: 'success', data: body.data ?? {} });
+    } catch (error) {
+      logger.error('Failed to run connector', { error });
+      res.status(502).json({ status: 'error', message: 'Could not reach the ingestion service.' });
+    }
+  }
+
+  /**
+   * POST /api/v1/pipelines/connector/test
+   * Test database connection details before saving.
+   */
+  async testConnector(req: Request, res: Response): Promise<void> {
+    try {
+      const upstream = await fetch(`${config.services.ingestion}/api/v1/connectors/test`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-internal-token': config.internal.apiToken,
+        },
+        body: JSON.stringify(req.body ?? {}),
+        signal: AbortSignal.timeout(30000),
+      });
+      const body = (await upstream.json().catch(() => ({}))) as {
+        status?: string;
+        message?: string;
+        data?: Record<string, unknown>;
+      };
+
+      if (!upstream.ok) {
+        res.status(upstream.status === 400 ? 400 : 422).json({
+          status: 'error',
+          message: body.message || 'Connection test failed',
+        });
+        return;
+      }
+
+      res.status(200).json({
+        status: 'success',
+        message: body.message || 'Connection OK',
+        data: body.data ?? {},
+      });
+    } catch (error) {
+      logger.error('Failed to test connector', { error });
+      res.status(502).json({ status: 'error', message: 'Could not reach the ingestion service.' });
     }
   }
 

@@ -4,8 +4,11 @@ import { config } from './config';
 import { logger } from './utils/logger';
 import { KafkaProducerService } from './producers/kafka.producer';
 import { createIngestionRoutes } from './routes/ingestion.routes';
+import { createConnectorRouter } from './routes/connector.routes';
 import { IngestionController } from './controllers/ingestion.controller';
 import { DemoTelemetryService } from './services/demoTelemetry.service';
+import { ConnectorRepository } from './infra/connector.repository';
+import { DbConnectorService } from './services/dbConnector.service';
 import { MetricsRegistry, metricsHandler, metricsMiddleware } from './utils/metrics';
 
 async function main(): Promise<void> {
@@ -43,11 +46,16 @@ async function main(): Promise<void> {
 
   await telemetry.connect();
 
+  // Database connector: reads external Postgres/MySQL databases on a schedule
+  const connectorRepository = new ConnectorRepository(config.database.url);
+  const dbConnector = new DbConnectorService(connectorRepository, kafkaProducer, telemetry);
+
   // Health check
   const controller = new IngestionController(kafkaProducer, telemetry);
   app.get('/health', controller.healthCheck);
 
   // API routes
+  app.use('/api/v1/connectors', createConnectorRouter(dbConnector));
   app.use('/api/v1', createIngestionRoutes(kafkaProducer, telemetry));
 
   // 404 handler
@@ -67,11 +75,14 @@ async function main(): Promise<void> {
       environment: config.service.env,
       kafkaBrokers: config.kafka.brokers,
     });
+    dbConnector.startScheduler();
   });
 
   // Graceful shutdown
   const shutdown = async (signal: string) => {
     logger.info(`${signal} received. Shutting down gracefully...`);
+    dbConnector.stopScheduler();
+    await connectorRepository.close().catch(() => undefined);
     await telemetry.disconnect();
     await kafkaProducer.disconnect();
     process.exit(0);

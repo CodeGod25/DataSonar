@@ -4,6 +4,7 @@ import { useState, type FormEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Send, Trash2 } from 'lucide-react';
 import { PageContainer, PageHeader } from '@/components/layout/Page';
+import { MetricRulesSection } from '@/components/alerts/MetricRulesSection';
 import { useAuth } from '@/hooks/useAuth';
 import {
   createAlertConfig,
@@ -364,6 +365,14 @@ export default function AlertSettingsPage() {
           )}
         </section>
       </div>
+
+      <div className="mt-10">
+        <h2 className="text-xl font-semibold tracking-[-0.02em] text-ink">Alert rules on metrics</h2>
+        <p className="mt-1 text-sm text-ink-secondary">
+          Watch a pipeline value, such as quality score or record count, and send an alert when it crosses a threshold.
+        </p>
+      </div>
+      <MetricRulesSection canEdit={canEdit} />
     </PageContainer>
   );
 }

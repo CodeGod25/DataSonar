@@ -44,9 +44,10 @@ model User {
   updatedAt     DateTime      @updatedAt @map("updated_at")
 
   // Relations
-  apiKeys       ApiKey[]
-  auditLogs     AuditLog[]
-  alertConfigs  AlertConfig[]
+  apiKeys          ApiKey[]
+  auditLogs        AuditLog[]
+  alertConfigs     AlertConfig[]
+  metricAlertRules MetricAlertRule[]
 
   @@map("users")
 }
@@ -140,6 +141,36 @@ model AlertConfig {
   user            User          @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@map("alert_configs")
+}
+
+// ============================================
+// METRIC ALERT RULES
+// ============================================
+
+// A rule that watches a pipeline metric (for example quality score) and
+// sends an alert when the value crosses the threshold. Evaluated by
+// alert-service; delivered through the rule's own channel and destination.
+model MetricAlertRule {
+  id              String        @id @default(uuid()) @db.Uuid
+  userId          String        @map("user_id") @db.Uuid
+  name            String        @db.VarChar(100)
+  pipeline        String        @db.VarChar(200) // pipeline name, empty = all pipelines
+  metric          String        @db.VarChar(50)  // quality_score, record_count, anomaly_count, no_events
+  comparator      String        @db.VarChar(5)   // lt, gt
+  threshold       Float
+  windowMinutes   Int           @default(15) @map("window_minutes")
+  severity        AlertSeverity
+  channel         AlertChannel
+  destination     String        @db.VarChar(500)
+  cooldownMinutes Int           @default(15) @map("cooldown_minutes")
+  isActive        Boolean       @default(true) @map("is_active")
+  createdAt       DateTime      @default(now()) @map("created_at")
+  updatedAt       DateTime      @updatedAt @map("updated_at")
+
+  // Relations
+  user            User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("metric_alert_rules")
 }
 
 // ============================================

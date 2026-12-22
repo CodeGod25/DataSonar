@@ -11,6 +11,9 @@ const controller = new PipelineController();
 router.use(authenticate);
 
 router.get('/', controller.list);
+router.post('/connector/test', authorize('ADMIN', 'EDITOR'), controller.testConnector);
+router.get('/:id/connector', controller.connectorStatus);
+router.post('/:id/connector/run', authorize('ADMIN', 'EDITOR'), controller.runConnector);
 router.get('/:id', controller.getById);
 
 // Create/Update/Delete require EDITOR or ADMIN

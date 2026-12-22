@@ -13,6 +13,7 @@ import authRoutes from './routes/auth.routes';
 import pipelineRoutes from './routes/pipeline.routes';
 import alertConfigRoutes from './routes/alertconfig.routes';
 import alertDeliveryRoutes from './routes/alertdelivery.routes';
+import metricAlertRoutes from './routes/metricalert.routes';
 import userRoutes from './routes/user.routes';
 import auditRoutes from './routes/audit.routes';
 import { cleanupOldAuditLogs } from './services/audit.service';
@@ -93,6 +94,7 @@ async function main(): Promise<void> {
   app.use('/api/v1/auth', authRoutes);
   app.use('/api/v1/pipelines', pipelineRoutes);
   app.use('/api/v1/alert-configs', alertConfigRoutes);
+  app.use('/api/v1/metric-alert-rules', metricAlertRoutes);
   app.use('/api/v1/alert-deliveries', alertDeliveryRoutes);
   app.use('/api/v1/users', userRoutes);
   app.use('/api/v1/audit-logs', auditRoutes);

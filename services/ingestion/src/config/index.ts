@@ -61,6 +61,15 @@ export const config = {
     gatewayUrl: process.env.GATEWAY_URL || 'http://localhost:3100',
     internalToken,
   },
+  database: {
+    url: process.env.DATABASE_URL || 'postgresql://datasonar:datasonar_secret@localhost:5432/datasonar',
+  },
+  connector: {
+    enabled: ['1', 'true', 'yes', 'on'].includes(
+      String(process.env.CONNECTOR_ENABLED || 'true').toLowerCase()
+    ),
+    tickMs: Math.max(5000, Number(process.env.CONNECTOR_TICK_MS || 15000)),
+  },
   // Optional metrics configuration
   metrics: {
     enabled: ['1', 'true', 'yes', 'on'].includes(

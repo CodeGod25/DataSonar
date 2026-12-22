@@ -3,6 +3,7 @@ import express from 'express';
 import { config } from './config';
 import { AlertConfigRepository, AlertRule } from './infra/alertConfig.repository';
 import { AlertDeliveryRepository } from './infra/alertDelivery.repository';
+import { MetricRuleRepository } from './infra/metricRule.repository';
 import { RabbitMQConsumer } from './infra/rabbitmq.consumer';
 import { RedisClient } from './infra/redis.client';
 import { MessageProcessor } from './processor';
@@ -11,6 +12,7 @@ import { NotificationProvider } from './providers/provider.interface';
 import { SlackProvider } from './providers/slack.provider';
 import { WebhookProvider } from './providers/webhook.provider';
 import { DedupService } from './services/dedup.service';
+import { MetricEvaluatorService } from './services/metricEvaluator.service';
 import { MetricsRegistry, metricsHandler, metricsMiddleware } from './utils/metrics';
 
 const app = express();
@@ -73,6 +75,16 @@ const processor = new MessageProcessor(
   alertConfigRepository,
   providerFor,
   alertDeliveryRepository
+);
+
+const metricRuleRepository = new MetricRuleRepository(config.databaseUrl);
+const metricEvaluator = new MetricEvaluatorService(
+  metricRuleRepository,
+  alertDeliveryRepository,
+  dedupService,
+  providerFor,
+  config.mongodbUri,
+  config.mongodbDbName
 );
 
 app.get('/health', async (_req, res) => {
@@ -160,6 +172,47 @@ app.post('/api/v1/alerts/test', async (req, res) => {
   return res.status(result.requeue ? 502 : 400).json({ ok: false, result });
 });
 
+// Evaluate every active metric alert rule once now. Used by the scheduler and
+// by operators for an immediate check.
+app.post('/api/v1/metric-rules/evaluate', async (_req, res) => {
+  try {
+    const result = await metricEvaluator.evaluateAll();
+    res.status(200).json({ status: 'success', data: result });
+  } catch (error) {
+    console.error('Metric rule evaluation failed', error);
+    res.status(500).json({ status: 'error', message: 'Metric rule evaluation failed' });
+  }
+});
+
+// Send one sample alert through a metric rule to check the destination.
+app.post('/api/v1/metric-rules/:id/test', async (req, res) => {
+  const id = String(req.params.id ?? '');
+  try {
+    const rule = await metricRuleRepository.getRuleById(id);
+    if (!rule) {
+      res.status(404).json({ status: 'error', message: 'Metric alert rule not found' });
+      return;
+    }
+    const result = await metricEvaluator.sendTest(rule);
+    if (!result.ok) {
+      res.status(502).json({
+        status: 'error',
+        message: result.error ?? 'Test alert failed',
+        data: { ruleId: rule.id, channel: rule.channel },
+      });
+      return;
+    }
+    res.status(200).json({
+      status: 'success',
+      message: 'Test alert sent',
+      data: { ruleId: rule.id, channel: rule.channel, destination: rule.destination },
+    });
+  } catch (error) {
+    console.error('Failed to send metric rule test alert', error);
+    res.status(500).json({ status: 'error', message: 'Failed to send test alert' });
+  }
+});
+
 const start = async (): Promise<void> => {
   await redisClient.connect();
   await rabbitConsumer.connect();
@@ -183,6 +236,27 @@ const start = async (): Promise<void> => {
   };
   void runDeliveryCleanup();
   setInterval(runDeliveryCleanup, 24 * 60 * 60 * 1000).unref();
+
+  // Evaluate metric alert rules on a fixed interval.
+  if (config.metricRulesEnabled) {
+    const runMetricEvaluation = async () => {
+      try {
+        const result = await metricEvaluator.evaluateAll();
+        if (result.triggered > 0) {
+          console.log('Metric rules evaluated', result);
+        }
+      } catch (error) {
+        console.error('Metric rule evaluation failed', error);
+      }
+    };
+    const firstEvaluation = setTimeout(() => {
+      void runMetricEvaluation();
+    }, 5000);
+    firstEvaluation.unref();
+    setInterval(() => {
+      void runMetricEvaluation();
+    }, config.metricRulesIntervalMs).unref();
+  }
 
   await rabbitConsumer.consume(async (message, channel) => {
     const raw = message.content.toString('utf-8');
@@ -224,6 +298,8 @@ const start = async (): Promise<void> => {
 const shutdown = async (): Promise<void> => {
   await rabbitConsumer.disconnect();
   await redisClient.disconnect();
+  await metricEvaluator.close();
+  await metricRuleRepository.close();
   await alertConfigRepository.close();
   await alertDeliveryRepository.close();
 };
