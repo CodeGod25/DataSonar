@@ -470,6 +470,14 @@ export default function LandingPage() {
                 Download local app
                 <Download className="h-4 w-4" aria-hidden="true" />
               </a>
+              <a
+                href="/downloads/DataSonar-Setup-1.0.0.exe"
+                download
+                className="inline-flex h-12 items-center gap-2 rounded-full border border-ink/15 bg-surface px-6 text-sm font-medium text-ink transition-colors hover:border-ink/30 active:scale-[0.98]"
+              >
+                Windows installer (.exe)
+                <Download className="h-4 w-4" aria-hidden="true" />
+              </a>
             </div>
 
             <p className="motion-rise mt-8 text-sm text-ink-muted" style={delay(240)}>
@@ -728,14 +736,24 @@ export default function LandingPage() {
 
         <div className={`${container} flex flex-col gap-3 border-t border-line py-6 text-xs text-ink-muted sm:flex-row sm:items-center sm:justify-between`}>
           <p>&copy; 2026 DataSonar</p>
-          <a
-            href="/downloads/DataSonar-Local.zip"
-            download
-            className="inline-flex items-center gap-1.5 transition-colors hover:text-ink"
-          >
-            Download local app (Windows, needs Docker)
-            <Download className="h-3.5 w-3.5" aria-hidden="true" />
-          </a>
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+            <a
+              href="/downloads/DataSonar-Local.zip"
+              download
+              className="inline-flex items-center gap-1.5 transition-colors hover:text-ink"
+            >
+              Download local app (needs Docker)
+              <Download className="h-3.5 w-3.5" aria-hidden="true" />
+            </a>
+            <a
+              href="/downloads/DataSonar-Setup-1.0.0.exe"
+              download
+              className="inline-flex items-center gap-1.5 transition-colors hover:text-ink"
+            >
+              Windows installer (.exe)
+              <Download className="h-3.5 w-3.5" aria-hidden="true" />
+            </a>
+          </div>
           <p className="font-mono uppercase tracking-[0.12em]">Pipeline observability</p>
         </div>
       </footer>

@@ -22,6 +22,15 @@ test('landing page offers the local package download', async ({ page, request })
   expect(response.status()).toBe(200);
   const body = await response.body();
   expect(body.length).toBeGreaterThan(1_000_000);
+
+  const installer = page.getByRole('link', { name: /windows installer/i }).first();
+  await expect(installer).toBeVisible();
+  const installerHref = await installer.getAttribute('href');
+  expect(installerHref).toBe('/downloads/DataSonar-Setup-1.0.0.exe');
+  const installerResponse = await request.get(installerHref!);
+  expect(installerResponse.status()).toBe(200);
+  const installerBody = await installerResponse.body();
+  expect(installerBody.length).toBeGreaterThan(1_000_000);
 });
 
 test('signs in and opens the new dashboard pages', async ({ page }) => {

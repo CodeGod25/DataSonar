@@ -1,12 +1,17 @@
+param([switch]$WithEnv)
+
 $ErrorActionPreference = 'Stop'
 
 # Build a one-click local package: a zip the user unzips and starts with Start-DataSonar.cmd.
 # The package needs only Docker Desktop on the target PC. All services, the frontend included, run in Docker.
+# Use -WithEnv to include the local .env (email settings) in a private zip. A private
+# build is never copied to the public web download folder.
 
 $root = $PSScriptRoot
 $dist = Join-Path $root 'dist'
 $stage = Join-Path $dist 'DataSonar-Local'
-$zipPath = Join-Path $dist 'DataSonar-Local.zip'
+$zipPath = if ($WithEnv) { Join-Path $dist 'DataSonar-Local-private.zip' } else { Join-Path $dist 'DataSonar-Local.zip' }
+$installerExe = Join-Path $dist 'DataSonar-Setup-1.0.0.exe'
 
 Write-Host "[package] Preparing staging folder..." -ForegroundColor Cyan
 if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
@@ -73,7 +78,8 @@ Requirements:
 - Docker Desktop (running)
 
 Start on Windows:
-1. Double-click Start-DataSonar.cmd
+1. Double-click Start-DataSonar.cmd, or run DataSonar-Setup-1.0.0.exe
+   if the installer is in this folder.
 2. Wait for the browser to open http://localhost:3000
 
 Start on macOS or Linux:
@@ -116,14 +122,40 @@ Kibana:     http://localhost:5601  (open Analytics > Discover > DataSonar logs)
 
 Set-Content -Path (Join-Path $stage 'READ-ME-FIRST.txt') -Value $readme -Encoding ASCII
 
+$installerToInclude = if ($WithEnv) { Join-Path $dist 'DataSonar-Setup-1.0.0-private.exe' } else { $installerExe }
+if ($WithEnv) {
+    $envFile = Join-Path $root '.env'
+    if (Test-Path $envFile) {
+        Copy-Item $envFile (Join-Path $stage '.env')
+        Write-Host "[package] Added .env to the private package. Keep this zip private." -ForegroundColor Yellow
+    } else {
+        Write-Host "[package] .env not found. The private package has no email settings." -ForegroundColor Yellow
+    }
+}
+
 Write-Host "[package] Creating zip..." -ForegroundColor Cyan
-Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $zipPath -CompressionLevel Optimal
+$zipItems = @(Get-ChildItem -LiteralPath $stage -Force | ForEach-Object { $_.FullName })
+if (Test-Path $installerToInclude) {
+    $zipItems += $installerToInclude
+    Write-Host "[package] Adding installer to the zip: $(Split-Path $installerToInclude -Leaf)" -ForegroundColor Cyan
+}
+Compress-Archive -Path $zipItems -DestinationPath $zipPath -CompressionLevel Optimal
 
 $sizeMb = [math]::Round((Get-Item $zipPath).Length / 1MB, 1)
+
+if ($WithEnv) {
+    Write-Host "[package] Private build: not copied to the web download folder." -ForegroundColor Yellow
+    Write-Host "[package] Done: $zipPath ($sizeMb MB)" -ForegroundColor Green
+    return
+}
 
 # Put a copy in the web UI so visitors can download it from the site.
 $downloadDir = Join-Path $root 'frontend\public\downloads'
 New-Item -ItemType Directory -Path $downloadDir -Force | Out-Null
 Copy-Item $zipPath (Join-Path $downloadDir 'DataSonar-Local.zip') -Force
 Write-Host "[package] Web UI copy: frontend\public\downloads\DataSonar-Local.zip" -ForegroundColor Green
+if (Test-Path $installerToInclude) {
+    Copy-Item $installerToInclude (Join-Path $downloadDir (Split-Path $installerToInclude -Leaf)) -Force
+    Write-Host "[package] Web UI copy: frontend\public\downloads\$(Split-Path $installerToInclude -Leaf)" -ForegroundColor Green
+}
 Write-Host "[package] Done: $zipPath ($sizeMb MB)" -ForegroundColor Green

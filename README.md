@@ -137,9 +137,10 @@ Kafka and ZooKeeper volumes and starts them again. Stop with
 
 ### Downloadable local package
 
-`package-datasonar.ps1` builds `dist/DataSonar-Local.zip` and copies it to
-`frontend/public/downloads/DataSonar-Local.zip`. The landing page and the
-dashboard sidebar then offer a **Download local app** link.
+`package-datasonar.ps1` builds `dist/DataSonar-Local.zip` and copies it and
+the Windows installer (if one was built) to `frontend/public/downloads/`. The
+landing page then offers **Download local app** and **Windows installer (.exe)**
+links. The zip also contains the installer when it exists.
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\package-datasonar.ps1
@@ -174,6 +175,17 @@ powershell -ExecutionPolicy Bypass -File .\build-installer.ps1
 
 A trusted certificate must come from a certificate authority. A self-made
 certificate only removes the warning on PCs that trust it.
+
+To carry your email (SMTP) settings to a new PC, build a private package that
+includes your local `.env`:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\build-installer.ps1 -WithEnv
+```
+
+This makes `dist/DataSonar-Setup-1.0.0-private.exe` and
+`dist/DataSonar-Local-private.zip`. They are not copied to the web download
+folder. Keep them private: anyone who has the file can read the mail password.
 
 ### Published Docker images (GitHub Container Registry)
 

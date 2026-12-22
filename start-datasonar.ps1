@@ -40,7 +40,7 @@ function Repair-KafkaMetadataError {
     docker compose up -d zookeeper kafka kafka-ui | Out-Null
 }
 
-$services = 'postgres mongodb redis zookeeper kafka kafka-ui rabbitmq dashboard-api ingestion gateway anomaly-detector alert-service frontend'
+$services = 'postgres mongodb redis zookeeper kafka kafka-ui rabbitmq dashboard-api ingestion quality-engine gateway anomaly-detector alert-service frontend mailpit'
 
 Write-Host "[DataSonar] Starting services..." -ForegroundColor Cyan
 docker compose up -d postgres mongodb redis zookeeper kafka kafka-ui rabbitmq dashboard-api ingestion gateway anomaly-detector alert-service frontend

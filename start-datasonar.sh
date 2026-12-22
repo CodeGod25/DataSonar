@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-SERVICES="postgres mongodb redis zookeeper kafka kafka-ui rabbitmq dashboard-api ingestion gateway anomaly-detector alert-service frontend"
+SERVICES="postgres mongodb redis zookeeper kafka kafka-ui rabbitmq dashboard-api ingestion quality-engine gateway anomaly-detector alert-service frontend mailpit"
 
 wait_kafka_healthy() {
   local max_attempts="${1:-30}" status health

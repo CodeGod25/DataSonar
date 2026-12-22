@@ -6,6 +6,11 @@
   #define StageDir "..\dist\DataSonar-Local"
 #endif
 
+; Public builds use an empty suffix. Private builds (-WithEnv) add -private.
+#ifndef OutputSuffix
+  #define OutputSuffix ""
+#endif
+
 #define MyAppName "DataSonar"
 #define MyAppVersion "1.0.0"
 #define MyAppPublisher "DataSonar"
@@ -21,7 +26,7 @@ DefaultGroupName=DataSonar
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
 OutputDir=..\dist
-OutputBaseFilename=DataSonar-Setup-{#MyAppVersion}
+OutputBaseFilename=DataSonar-Setup-{#MyAppVersion}{#OutputSuffix}
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern

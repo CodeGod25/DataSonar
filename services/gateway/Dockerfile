@@ -40,4 +40,4 @@ USER datasonar
 EXPOSE 3000
 
 # Apply migrations then start
-CMD ["sh", "-c", "./node_modules/.bin/prisma migrate deploy && node dist/index.js"]
+CMD ["sh", "-c", "./node_modules/.bin/prisma db execute --file prisma/prepare.sql --schema prisma/schema.prisma && ./node_modules/.bin/prisma migrate deploy && node dist/index.js"]
