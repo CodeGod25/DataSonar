@@ -36,8 +36,12 @@ beforeAll(async () => {
     lastName: 'Tester',
   });
 
-  // New accounts must verify their email before sign-in.
-  await prisma.user.update({ where: { email }, data: { emailVerified: true } });
+  // Verify the email and force the VIEWER role. On a fresh database the first
+  // account becomes ADMIN, so tests set the role they need here.
+  await prisma.user.update({
+    where: { email },
+    data: { emailVerified: true, role: 'VIEWER' },
+  });
 
   const res = await request(app).post('/api/v1/auth/login').send({ email, password });
   accessToken = res.body.data.tokens.accessToken;
