@@ -1,6 +1,6 @@
 [project]
 name = "datasonar-anomaly-detector"
-version = "1.0.0"
+version = "1.0.4"
 description = "DataSonar anomaly detection — terminal CLI"
 requires-python = ">=3.11"
 dependencies = [

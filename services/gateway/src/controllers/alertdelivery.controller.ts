@@ -61,4 +61,53 @@ export class AlertDeliveryController {
       });
     }
   }
+
+  /**
+   * POST /api/v1/alert-deliveries/:id/resend
+   * Send one failed delivery again through the same rule and destination.
+   */
+  async resend(req: Request, res: Response): Promise<void> {
+    const id = String(req.params.id ?? '');
+    if (!/^[0-9a-fA-F-]{36}$/.test(id)) {
+      res.status(400).json({ status: 'error', message: 'Invalid delivery id' });
+      return;
+    }
+
+    try {
+      const headers: Record<string, string> = {};
+      if (config.internal.alertServiceToken) {
+        headers['x-alert-service-token'] = config.internal.alertServiceToken;
+      }
+
+      const response = await fetch(
+        `${config.services.alertService}/api/v1/deliveries/${encodeURIComponent(id)}/resend`,
+        {
+          method: 'POST',
+          headers,
+          signal: AbortSignal.timeout(15000),
+        }
+      );
+      const body = (await response.json().catch(() => ({}))) as {
+        message?: string;
+        data?: Record<string, unknown>;
+      };
+
+      if (!response.ok) {
+        res.status(response.status === 404 || response.status === 400 ? response.status : 502).json({
+          status: 'error',
+          message: body.message || 'Could not resend the alert',
+        });
+        return;
+      }
+
+      res.status(200).json({
+        status: 'success',
+        message: body.message || 'Alert resent',
+        data: body.data ?? {},
+      });
+    } catch (error) {
+      logger.error('Failed to resend alert delivery', { error, id });
+      res.status(502).json({ status: 'error', message: 'Alert service is not reachable' });
+    }
+  }
 }

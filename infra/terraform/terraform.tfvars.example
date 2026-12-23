@@ -1,7 +1,7 @@
 kubeconfig_path = "~/.kube/config"
 namespace       = "datasonar"
 environment     = "dev"
-image_tag       = "1.0.0"
+image_tag       = "1.0.4"
 ingress_host    = "datasonar.local"
 # Leave empty to derive CORS and public URLs from ingress_host.
 cors_origin         = ""

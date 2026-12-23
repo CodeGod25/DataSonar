@@ -26,7 +26,7 @@ def create_app(manager: ModelManager, runtime: RuntimeState | None = None) -> Fa
     state = runtime or RuntimeState(manager)
     app = FastAPI(
         title="DataSonar Anomaly Detector",
-        version="1.0.0",
+        version="1.0.4",
         docs_url="/api/docs",
         redoc_url=None,
     )

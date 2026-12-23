@@ -16,6 +16,7 @@ import alertDeliveryRoutes from './routes/alertdelivery.routes';
 import metricAlertRoutes from './routes/metricalert.routes';
 import userRoutes from './routes/user.routes';
 import auditRoutes from './routes/audit.routes';
+import shareRoutes from './routes/share.routes';
 import { cleanupOldAuditLogs } from './services/audit.service';
 import { config as appConfig } from './config';
 
@@ -98,6 +99,7 @@ async function main(): Promise<void> {
   app.use('/api/v1/alert-deliveries', alertDeliveryRoutes);
   app.use('/api/v1/users', userRoutes);
   app.use('/api/v1/audit-logs', auditRoutes);
+  app.use('/api/v1/share', shareRoutes);
 
   // ============================================
   // ERROR HANDLING
@@ -129,6 +131,12 @@ async function main(): Promise<void> {
   // ============================================
   // START SERVER
   // ============================================
+
+  if (!config.auth.emailVerificationRequired) {
+    logger.warn(
+      'Email verification is OFF (EMAIL_VERIFICATION_REQUIRED=false). New accounts can sign in with any email address. Use this only on a local or test install.'
+    );
+  }
 
   app.listen(config.service.port, () => {
     logger.info(`🚀 Gateway Service running on port ${config.service.port}`, {

@@ -12,7 +12,7 @@
 #endif
 
 #define MyAppName "DataSonar"
-#define MyAppVersion "1.0.0"
+#define MyAppVersion "1.0.4"
 #define MyAppPublisher "DataSonar"
 
 [Setup]

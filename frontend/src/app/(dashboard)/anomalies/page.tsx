@@ -2,9 +2,10 @@
 
 import { useState, type CSSProperties } from 'react';
 import Link from 'next/link';
-import { Check, CheckCircle2 } from 'lucide-react';
+import { Check, CheckCircle2, Download } from 'lucide-react';
 import { PageContainer, PageError, PageHeader, PageLoading } from '@/components/layout/Page';
 import { useAlerts, useResolveAlert } from '@/hooks/useDashboardData';
+import { downloadCsv } from '@/lib/csv';
 import { cn, formatDateTime } from '@/lib/utils';
 
 const severityOptions = ['all', 'high', 'medium', 'low'];
@@ -48,12 +49,37 @@ export default function AnomaliesPage() {
 
   const alerts = data?.alerts || [];
 
+  const handleExport = () => {
+    downloadCsv(
+      'datasonar-anomalies.csv',
+      ['Pipeline', 'Severity', 'Status', 'Anomaly type', 'Message', 'Detected at'],
+      alerts.map((alert) => [
+        alert.pipelineId,
+        alert.severity,
+        alert.status,
+        alert.anomalyType || 'Anomaly',
+        alert.message,
+        alert.timestamp,
+      ])
+    );
+  };
+
   return (
     <PageContainer>
       <PageHeader
         title="Anomalies"
         description="Review and resolve detected data anomalies"
-      />
+      >
+        <button
+          type="button"
+          onClick={handleExport}
+          disabled={alerts.length === 0}
+          className="inline-flex h-10 items-center gap-2 rounded-full border border-ink/15 bg-surface px-4 text-sm font-medium text-ink transition-colors hover:border-ink/30 active:scale-[0.98] disabled:opacity-50"
+        >
+          <Download className="h-4 w-4" aria-hidden="true" />
+          Export CSV
+        </button>
+      </PageHeader>
 
       <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-1 rounded-full bg-raised p-1">

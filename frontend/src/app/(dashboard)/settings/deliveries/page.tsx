@@ -1,11 +1,13 @@
 'use client';
 
 import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
-import { History, RefreshCw } from 'lucide-react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { History, RefreshCw, Send } from 'lucide-react';
 import { PageContainer, PageError, PageHeader, PageLoading } from '@/components/layout/Page';
 import {
+  getApiErrorMessage,
   listAlertDeliveries,
+  resendAlertDelivery,
   type AlertDeliveryItem,
   type AlertDeliveryStatus,
   type AlertChannel,
@@ -37,6 +39,31 @@ export default function DeliveryLogPage() {
   const [status, setStatus] = useState<AlertDeliveryStatus | 'ALL'>('ALL');
   const [channel, setChannel] = useState<AlertChannel | 'ALL'>('ALL');
   const [offset, setOffset] = useState(0);
+  const queryClient = useQueryClient();
+  const [resendingId, setResendingId] = useState<string | null>(null);
+  const [resendMessage, setResendMessage] = useState<{
+    id: string;
+    tone: 'ok' | 'error';
+    text: string;
+  } | null>(null);
+
+  const handleResend = async (delivery: AlertDeliveryItem) => {
+    setResendingId(delivery.id);
+    setResendMessage(null);
+    try {
+      const result = await resendAlertDelivery(delivery.id);
+      setResendMessage({ id: delivery.id, tone: 'ok', text: result.message || 'Alert resent' });
+      await queryClient.invalidateQueries({ queryKey: ['alert-deliveries'] });
+    } catch (err) {
+      setResendMessage({
+        id: delivery.id,
+        tone: 'error',
+        text: getApiErrorMessage(err, 'Could not resend the alert.'),
+      });
+    } finally {
+      setResendingId(null);
+    }
+  };
 
   const { data, isLoading, error, isFetching, refetch } = useQuery({
     queryKey: ['alert-deliveries', status, channel, offset],
@@ -174,10 +201,40 @@ export default function DeliveryLogPage() {
                   {delivery.alertId ? ` · ${delivery.alertId}` : ''}
                 </p>
 
+                <p className="mt-1 font-mono text-xs text-ink-muted">
+                  Attempt {delivery.attempts ?? 1}
+                  {delivery.status === 'FAILED' ? ' · automatic retry up to 3 times' : ''}
+                </p>
+
                 {delivery.error && (
                   <p className="mt-3 rounded-2xl border border-crit/20 bg-crit-soft px-4 py-2.5 font-mono text-xs text-crit">
                     {delivery.error}
                   </p>
+                )}
+
+                {delivery.status !== 'SENT' && (
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleResend(delivery)}
+                      disabled={resendingId === delivery.id}
+                      aria-label={`Resend alert for ${delivery.ruleName}`}
+                      className="inline-flex h-9 items-center gap-1.5 rounded-full border border-ink/15 bg-surface px-3 text-xs font-medium text-ink transition-colors hover:border-ink/30 active:scale-[0.98] disabled:opacity-60"
+                    >
+                      <Send className="h-3.5 w-3.5" aria-hidden="true" />
+                      {resendingId === delivery.id ? 'Sending...' : 'Resend'}
+                    </button>
+                    {resendMessage?.id === delivery.id && (
+                      <span
+                        role={resendMessage.tone === 'error' ? 'alert' : 'status'}
+                        className={
+                          resendMessage.tone === 'error' ? 'text-xs text-crit' : 'text-xs text-ok'
+                        }
+                      >
+                        {resendMessage.text}
+                      </span>
+                    )}
+                  </div>
                 )}
               </li>
             ))}

@@ -16,7 +16,7 @@ spec:
     spec:
       containers:
         - name: ingestion
-          image: datasonar/ingestion:1.0.0
+          image: datasonar/ingestion:1.0.4
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 3001
@@ -80,7 +80,7 @@ spec:
     spec:
       containers:
         - name: quality-engine
-          image: datasonar/quality-engine:1.0.0
+          image: datasonar/quality-engine:1.0.4
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 8000
@@ -152,7 +152,7 @@ spec:
     spec:
       containers:
         - name: anomaly-detector
-          image: datasonar/anomaly-detector:1.0.0
+          image: datasonar/anomaly-detector:1.0.4
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 8002
@@ -218,7 +218,7 @@ spec:
     spec:
       containers:
         - name: alert-service
-          image: datasonar/alert-service:1.0.0
+          image: datasonar/alert-service:1.0.4
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 8003
@@ -292,7 +292,7 @@ spec:
     spec:
       containers:
         - name: dashboard-api
-          image: datasonar/dashboard-api:1.0.0
+          image: datasonar/dashboard-api:1.0.4
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 4001
@@ -362,7 +362,7 @@ spec:
     spec:
       containers:
         - name: gateway
-          image: datasonar/gateway:1.0.0
+          image: datasonar/gateway:1.0.4
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 3000
@@ -428,7 +428,7 @@ spec:
     spec:
       containers:
         - name: frontend
-          image: datasonar/frontend:1.0.0
+          image: datasonar/frontend:1.0.4
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 3000

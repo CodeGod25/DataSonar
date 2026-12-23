@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useRef, useState, type ChangeEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import Link from 'next/link';
 import { useQueryClient } from '@tanstack/react-query';
 import { AlertCircle, CheckCircle2, FileSpreadsheet, Send, Upload } from 'lucide-react';
@@ -26,6 +26,30 @@ interface LoadedFile {
   payload: ReturnType<typeof buildPayload>;
 }
 
+interface UploadHistoryItem {
+  id: string;
+  fileName: string;
+  pipelineId: string;
+  pipelineName: string;
+  rows: number;
+  eventId: string;
+  at: string;
+}
+
+const HISTORY_KEY = 'datasonar.uploadHistory';
+const HISTORY_LIMIT = 10;
+
+function readHistory(): UploadHistoryItem[] {
+  try {
+    const raw = window.localStorage.getItem(HISTORY_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as UploadHistoryItem[];
+    return Array.isArray(parsed) ? parsed.slice(0, HISTORY_LIMIT) : [];
+  } catch {
+    return [];
+  }
+}
+
 export default function UploadCsvPage() {
   const { user } = useAuth();
   const queryClient = useQueryClient();
@@ -38,6 +62,11 @@ export default function UploadCsvPage() {
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
   const [accepted, setAccepted] = useState<IngestAcceptedResponse | null>(null);
+  const [history, setHistory] = useState<UploadHistoryItem[]>([]);
+
+  useEffect(() => {
+    setHistory(readHistory());
+  }, []);
 
   const schemaEntries = useMemo(
     () => (loaded ? Object.entries(loaded.payload.data.schema) : []),
@@ -97,6 +126,25 @@ export default function UploadCsvPage() {
     try {
       const result = await ingestEvent(loaded.payload);
       setAccepted(result);
+      const entry: UploadHistoryItem = {
+        id: result.eventId,
+        fileName: loaded.name,
+        pipelineId: loaded.payload.sourceId,
+        pipelineName: loaded.payload.sourceName,
+        rows: loaded.recordCount,
+        eventId: result.eventId,
+        at: result.receivedAt,
+      };
+      const nextHistory = [entry, ...readHistory().filter((item) => item.eventId !== entry.eventId)].slice(
+        0,
+        HISTORY_LIMIT
+      );
+      setHistory(nextHistory);
+      try {
+        window.localStorage.setItem(HISTORY_KEY, JSON.stringify(nextHistory));
+      } catch {
+        // History is a convenience only.
+      }
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['pipelines'] }),
         queryClient.invalidateQueries({ queryKey: ['overview'] }),
@@ -277,6 +325,30 @@ export default function UploadCsvPage() {
             <li>3. Rows go to Ingestion as one JSON event with <span className="font-mono text-xs">sourceType: file</span>.</li>
             <li>4. The Quality Engine scores the batch. It appears on Overview and Pipelines in a few seconds.</li>
           </ol>
+
+          {history.length > 0 && (
+            <div className="mt-7">
+              <h2 className="text-base font-semibold tracking-[-0.01em] text-ink">Recent uploads</h2>
+              <p className="mt-0.5 text-xs text-ink-muted">
+                Last {HISTORY_LIMIT} sends from this browser.
+              </p>
+              <ul className="mt-3 divide-y divide-line rounded-2xl border border-line bg-canvas">
+                {history.map((item) => (
+                  <li key={item.id} className="px-4 py-3">
+                    <div className="flex items-center justify-between gap-3">
+                      <p className="truncate text-sm font-medium text-ink">{item.fileName}</p>
+                      <span className="shrink-0 font-mono text-xs text-ink-secondary tabular-nums">
+                        {item.rows} {item.rows === 1 ? 'row' : 'rows'}
+                      </span>
+                    </div>
+                    <p className="mt-0.5 truncate font-mono text-[11px] text-ink-muted">
+                      {item.pipelineId} · {formatDateTime(item.at)}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
 
           {accepted && (
             <div className="mt-5 rounded-2xl border border-ok/25 bg-ok-soft px-4 py-3.5 text-sm text-ink">

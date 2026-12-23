@@ -240,7 +240,20 @@ export class PipelineController {
         });
         return;
       }
-      res.status(200).json({ status: 'success', data: body.data ?? {} });
+
+      const sourceConfig = (pipeline.sourceConfig ?? {}) as Record<string, unknown>;
+      const rawInterval = Number(sourceConfig.intervalSeconds);
+      const intervalSeconds = Number.isFinite(rawInterval) && rawInterval >= 0 ? rawInterval : 0;
+      const schedule = {
+        intervalSeconds,
+        pipelineStatus: pipeline.status,
+        enabled: pipeline.status !== 'PAUSED' && intervalSeconds > 0,
+      };
+
+      res.status(200).json({
+        status: 'success',
+        data: { ...(body.data ?? {}), schedule },
+      });
     } catch (error) {
       logger.error('Failed to get connector status', { error });
       res.status(502).json({ status: 'error', message: 'Could not reach the ingestion service.' });

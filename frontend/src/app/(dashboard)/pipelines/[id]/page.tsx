@@ -9,6 +9,7 @@ import {
   ArrowRight,
   ChevronRight,
   Database,
+  Download,
   FileCode2,
   Minus,
   Pencil,
@@ -25,6 +26,7 @@ import {
   getConnectorStatus,
   runConnector,
 } from '@/lib/gateway';
+import { downloadCsv } from '@/lib/csv';
 import {
   cn,
   formatDate,
@@ -92,6 +94,14 @@ function ConnectorPanel({ pipelineId, canRun }: { pipelineId: string; canRun: bo
   };
 
   const state = data?.state ?? null;
+  const schedule = data?.schedule;
+  const scheduleText = !schedule
+    ? 'Unknown'
+    : schedule.pipelineStatus === 'PAUSED'
+    ? 'Paused (pipeline is paused)'
+    : schedule.intervalSeconds > 0
+    ? `Every ${Math.round(schedule.intervalSeconds / 60) || 1} min`
+    : 'Manual only (use Run now)';
 
   return (
     <section
@@ -151,6 +161,12 @@ function ConnectorPanel({ pipelineId, canRun }: { pipelineId: string; canRun: bo
             <dd className="font-mono text-xs text-ink tabular-nums">{state.totalRuns}</dd>
           </div>
         </dl>
+      )}
+
+      {data?.schedule && (
+        <p className="mt-3 text-xs text-ink-secondary">
+          Schedule: <span className="font-medium text-ink">{scheduleText}</span>
+        </p>
       )}
 
       {state?.lastStatus === 'FAILED' && state.lastError && (
@@ -257,9 +273,32 @@ export default function PipelineDetailsPage() {
           </div>
         </div>
 
-        {(editable || canDelete) && (
-          <div className="flex flex-wrap items-center gap-2">
-            {editable && pipeline.registryId && (
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() =>
+              downloadCsv(
+                `datasonar-quality-${pipeline.id}.csv`,
+                ['Pipeline', 'Overall score', 'Accuracy', 'Completeness', 'Consistency', 'Timeliness', 'Validity', 'Uniqueness', 'Last event'],
+                [[
+                  pipeline.name,
+                  pipeline.overallScore ?? '',
+                  dims.accuracy,
+                  dims.completeness,
+                  dims.consistency,
+                  dims.timeliness,
+                  dims.validity,
+                  dims.uniqueness,
+                  pipeline.lastEventAt ?? '',
+                ]]
+              )
+            }
+            className="inline-flex h-10 items-center gap-2 rounded-full border border-ink/15 bg-surface px-4 text-sm font-medium text-ink transition-colors hover:border-ink/30 active:scale-[0.98]"
+          >
+            <Download className="h-4 w-4" aria-hidden="true" />
+            Export report
+          </button>
+          {editable && pipeline.registryId && (
               <Link
                 href={`/pipelines/${pipeline.registryId}/edit`}
                 className="inline-flex h-10 items-center gap-2 rounded-full border border-ink/15 bg-surface px-4 text-sm font-medium text-ink transition-colors hover:border-ink/30 active:scale-[0.98]"
@@ -298,8 +337,7 @@ export default function PipelineDetailsPage() {
                 </button>
               )
             )}
-          </div>
-        )}
+        </div>
       </header>
 
       {deleteError && (

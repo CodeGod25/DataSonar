@@ -106,12 +106,21 @@ export class AuthController {
    */
   async updateProfile(req: Request, res: Response): Promise<void> {
     try {
-      const user = await authService.updateProfile(req.user!.userId, req.body);
+      const result = await authService.updateProfile(req.user!.userId, req.body);
+
+      let message = 'Profile updated';
+      if (result.verificationSent) {
+        message =
+          'Profile updated. Open the verification link sent to your new email before you sign in again.';
+      } else if (!result.user.emailVerified) {
+        message =
+          'Profile updated. Open the verification link sent to your new email before you sign in again.';
+      }
 
       res.status(200).json({
         status: 'success',
-        message: 'Profile updated',
-        data: { user },
+        message,
+        data: { user: result.user, verificationSent: result.verificationSent },
       });
     } catch (error) {
       if (error instanceof AppError) {

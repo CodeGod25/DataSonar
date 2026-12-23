@@ -8,6 +8,7 @@ import {
   ChevronRight,
   Cloud,
   Database,
+  Download,
   Plus,
   Radio,
   RefreshCw,
@@ -15,6 +16,7 @@ import {
 } from 'lucide-react';
 import { PageContainer, PageError, PageHeader, PageLoading } from '@/components/layout/Page';
 import { usePipelines } from '@/hooks/useDashboardData';
+import { downloadCsv } from '@/lib/csv';
 import { canEditPipelines, useAuth } from '@/hooks/useAuth';
 import {
   cn,
@@ -134,6 +136,30 @@ export default function PipelinesPage() {
             New pipeline
           </Link>
         )}
+
+        <button
+          type="button"
+          onClick={() =>
+            downloadCsv(
+              'datasonar-quality-report.csv',
+              ['Pipeline ID', 'Name', 'Source type', 'Status', 'Events', 'Quality score', 'Last event'],
+              filteredPipelines.map((pipeline) => [
+                pipeline.id,
+                pipeline.name,
+                pipeline.sourceType,
+                pipeline.status,
+                pipeline.eventCount,
+                pipeline.latestQualityScore ?? '',
+                pipeline.lastEventAt ?? '',
+              ])
+            )
+          }
+          disabled={filteredPipelines.length === 0}
+          className="inline-flex h-10 items-center gap-2 rounded-full border border-ink/15 bg-surface px-4 text-sm font-medium text-ink transition-colors hover:border-ink/30 active:scale-[0.98] disabled:opacity-50"
+        >
+          <Download className="h-4 w-4" aria-hidden="true" />
+          Export CSV
+        </button>
 
         <button
           type="button"

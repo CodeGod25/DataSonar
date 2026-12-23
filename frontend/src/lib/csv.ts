@@ -167,6 +167,35 @@ function coerceValue(raw: string, type: CsvSchemaType): unknown {
   return raw;
 }
 
+function csvCell(value: string | number | boolean | null | undefined): string {
+  const text = value === null || value === undefined ? '' : String(value);
+  if (/[",\n\r]/.test(text)) {
+    return `"${text.replace(/"/g, '""')}"`;
+  }
+  return text;
+}
+
+/** Download rows as a CSV file in the browser. */
+export function downloadCsv(
+  filename: string,
+  headers: string[],
+  rows: Array<Array<string | number | boolean | null | undefined>>
+): void {
+  if (typeof window === 'undefined') return;
+  const lines = [headers, ...rows].map((row) => row.map(csvCell).join(','));
+  const blob = new Blob([`\uFEFF${lines.join('\r\n')}`], {
+    type: 'text/csv;charset=utf-8;',
+  });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename.endsWith('.csv') ? filename : `${filename}.csv`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+}
+
 export function buildPayload(csv: ParsedCsv, sourceId: string, sourceName: string): CsvPayload {
   const schema = inferSchema(csv.headers, csv.rows);
   const records = csv.rows.map((row) => {

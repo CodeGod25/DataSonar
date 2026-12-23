@@ -48,12 +48,17 @@ function AccountContent({ user }: { user: SessionUser }) {
     setProfileSaving(true);
     setProfileMessage(null);
     try {
-      await updateProfile({
+      const result = await updateProfile({
         firstName: firstName.trim(),
         lastName: lastName.trim(),
         email: email.trim(),
       });
-      setProfileMessage({ tone: 'ok', text: 'Profile saved.' });
+      setProfileMessage({
+        tone: 'ok',
+        text: result.verificationSent
+          ? 'Profile saved. Open the verification link sent to your new email before you sign in again.'
+          : result.message || 'Profile saved.',
+      });
     } catch (err) {
       setProfileMessage({ tone: 'error', text: getApiErrorMessage(err, 'Could not save profile.') });
     } finally {
@@ -223,6 +228,9 @@ function AccountContent({ user }: { user: SessionUser }) {
                 required
                 className={inputClass}
               />
+              <p className="mt-1.5 text-xs text-ink-muted">
+                If you change this email on a server with email verification on, you must open the new link before your next sign-in.
+              </p>
             </div>
             {profileMessage && (
               <p

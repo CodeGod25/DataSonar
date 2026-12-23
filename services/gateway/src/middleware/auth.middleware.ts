@@ -1,9 +1,10 @@
 import { Request, Response, NextFunction } from 'express';
 import { AuthService, JwtPayload, AppError } from '../services/auth.service';
-import { Role } from '../generated/prisma/client';
+import { PrismaClient, Role } from '../generated/prisma/client';
 import { logger } from '../utils/logger';
 
 const authService = new AuthService();
+const prisma = new PrismaClient();
 
 // Extend Express Request to include user
 declare global {
@@ -15,9 +16,11 @@ declare global {
 }
 
 /**
- * Middleware: Require valid JWT token
+ * Middleware: Require valid JWT token.
+ * The user row is read on each request, so a role change or a suspension
+ * takes effect at once and does not wait for the token to expire.
  */
-export function authenticate(req: Request, res: Response, next: NextFunction): void {
+export async function authenticate(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
     const authHeader = req.headers.authorization;
 
@@ -32,7 +35,28 @@ export function authenticate(req: Request, res: Response, next: NextFunction): v
     const token = authHeader.split(' ')[1];
     const payload = authService.verifyToken(token);
 
-    req.user = payload;
+    if (payload.type === 'dashboard-share' || payload.type === 'refresh' || !payload.userId) {
+      res.status(401).json({
+        status: 'error',
+        message: 'Invalid or expired token',
+      });
+      return;
+    }
+
+    const user = await prisma.user.findUnique({
+      where: { id: payload.userId },
+      select: { id: true, email: true, role: true, status: true },
+    });
+
+    if (!user || user.status !== 'ACTIVE') {
+      res.status(401).json({
+        status: 'error',
+        message: 'Account is not active. Sign in again or contact an administrator.',
+      });
+      return;
+    }
+
+    req.user = { userId: user.id, email: user.email, role: user.role };
     next();
   } catch (error) {
     if (error instanceof AppError) {

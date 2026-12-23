@@ -4,6 +4,11 @@ import { useState, type FormEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Send, Trash2 } from 'lucide-react';
 import {
+  AlertChannelSelect,
+  AlertDestinationField,
+  alertSeverityTone,
+} from '@/components/alerts/AlertChannelFields';
+import {
   createMetricAlertRule,
   deleteMetricAlertRule,
   getApiErrorMessage,
@@ -17,7 +22,6 @@ import {
 } from '@/lib/gateway';
 
 const severities: AlertSeverity[] = ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'];
-const channels: AlertChannel[] = ['EMAIL', 'SLACK', 'WEBHOOK'];
 
 const metricOptions: Array<{ value: MetricRuleMetric; label: string }> = [
   { value: 'quality_score', label: 'Quality score (0-100)' },
@@ -33,21 +37,10 @@ const metricLabels: Record<MetricRuleMetric, string> = {
   no_events: 'no events',
 };
 
-const destinationPlaceholder: Record<AlertChannel, string> = {
-  EMAIL: 'oncall@company.com',
-  SLACK: 'https://hooks.slack.com/services/...',
-  WEBHOOK: 'https://hooks.company.com/datasonar',
-};
-
 const inputClass =
   'h-11 w-full rounded-full border border-line bg-canvas px-4 text-sm text-ink outline-none transition-colors placeholder:text-ink-muted hover:border-ink/20 focus:border-accent/60';
 
-const severityTone: Record<AlertSeverity, string> = {
-  LOW: 'bg-overlay text-ink-secondary',
-  MEDIUM: 'bg-warn-soft text-warn',
-  HIGH: 'bg-crit-soft text-crit',
-  CRITICAL: 'bg-crit text-white',
-};
+const severityTone = alertSeverityTone;
 
 function describeCondition(rule: MetricAlertRuleItem): string {
   const label = metricLabels[rule.metric] ?? rule.metric;
@@ -307,51 +300,19 @@ export function MetricRulesSection({ canEdit }: { canEdit: boolean }) {
                 ))}
               </select>
             </div>
-            <div>
-              <label htmlFor="metric-rule-channel" className="mb-1.5 block text-sm font-medium text-ink">
-                Channel
-              </label>
-              <select
-                id="metric-rule-channel"
-                value={channel}
-                onChange={(event) => setChannel(event.target.value as AlertChannel)}
-                className={`${inputClass} appearance-none`}
-              >
-                {channels.map((item) => (
-                  <option key={item} value={item}>
-                    {item}
-                  </option>
-                ))}
-              </select>
-            </div>
+            <AlertChannelSelect
+              id="metric-rule-channel"
+              channel={channel}
+              onChange={setChannel}
+            />
           </div>
 
-          <div>
-            <label htmlFor="metric-rule-destination" className="mb-1.5 block text-sm font-medium text-ink">
-              Destination
-            </label>
-            <input
-              id="metric-rule-destination"
-              value={destination}
-              onChange={(event) => setDestination(event.target.value)}
-              placeholder={destinationPlaceholder[channel]}
-              className={inputClass}
-            />
-            {channel === 'SLACK' && (
-              <p className="mt-1.5 text-xs text-ink-muted">
-                Paste a Slack incoming webhook URL. In Slack, create an app, turn on
-                Incoming Webhooks, and add one to your channel.{' '}
-                <a
-                  href="https://api.slack.com/messaging/webhooks"
-                  target="_blank"
-                  rel="noreferrer"
-                  className="font-medium text-accent underline-offset-2 hover:underline"
-                >
-                  Slack webhook guide
-                </a>
-              </p>
-            )}
-          </div>
+          <AlertDestinationField
+            id="metric-rule-destination"
+            channel={channel}
+            destination={destination}
+            onChange={setDestination}
+          />
 
           {message && (
             <p

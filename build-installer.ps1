@@ -11,7 +11,7 @@ $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
 $stage = Join-Path $root 'dist\DataSonar-Local'
 $iss = Join-Path $root 'installer\DataSonar.iss'
-$version = '1.0.0'
+$version = '1.0.4'
 $suffix = if ($WithEnv) { '-private' } else { '' }
 $exePath = Join-Path $root "dist\DataSonar-Setup-$version$suffix.exe"
 

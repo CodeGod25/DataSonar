@@ -99,6 +99,7 @@ export interface AlertDeliveryItem {
   qualityScore: number | null;
   status: AlertDeliveryStatus;
   error: string | null;
+  attempts?: number;
   createdAt: string;
 }
 
@@ -166,11 +167,18 @@ export interface ConnectorState {
   totalRuns: number;
 }
 
+export interface ConnectorSchedule {
+  intervalSeconds: number;
+  pipelineStatus: string;
+  enabled: boolean;
+}
+
 export interface ConnectorStatus {
   pipelineId: string;
   pipeline: string;
   status: string;
   state: ConnectorState | null;
+  schedule?: ConnectorSchedule;
 }
 
 export interface ConnectorRunResult {
@@ -416,11 +424,15 @@ export async function updateProfile(input: {
   firstName?: string;
   lastName?: string;
   email?: string;
-}): Promise<SessionUser> {
+}): Promise<{ user: SessionUser; verificationSent: boolean; message: string }> {
   const { data } = await gateway.patch('/auth/profile', input);
   const user = data.data.user as SessionUser;
   persistUser(user);
-  return user;
+  return {
+    user,
+    verificationSent: Boolean(data.data.verificationSent),
+    message: String(data.message || 'Profile updated'),
+  };
 }
 
 export async function changePassword(
@@ -556,6 +568,22 @@ export async function deleteMetricAlertRule(id: string): Promise<void> {
 export async function testMetricAlertRule(id: string): Promise<{ message: string }> {
   const { data } = await gateway.post(`/metric-alert-rules/${id}/test`);
   return { message: (data?.message as string) || 'Test alert sent.' };
+}
+
+export async function resendAlertDelivery(id: string): Promise<{ message: string }> {
+  const { data } = await gateway.post(`/alert-deliveries/${id}/resend`);
+  return { message: (data?.message as string) || 'Alert resent' };
+}
+
+export async function createDashboardShareLink(): Promise<{
+  token: string;
+  expiresAt: string;
+}> {
+  const { data } = await gateway.post('/share/dashboard-link');
+  return {
+    token: String(data.data.token),
+    expiresAt: String(data.data.expiresAt),
+  };
 }
 
 export async function listAlertDeliveries(

@@ -11,7 +11,7 @@ $root = $PSScriptRoot
 $dist = Join-Path $root 'dist'
 $stage = Join-Path $dist 'DataSonar-Local'
 $zipPath = if ($WithEnv) { Join-Path $dist 'DataSonar-Local-private.zip' } else { Join-Path $dist 'DataSonar-Local.zip' }
-$installerExe = Join-Path $dist 'DataSonar-Setup-1.0.0.exe'
+$installerExe = Join-Path $dist 'DataSonar-Setup-1.0.4.exe'
 
 Write-Host "[package] Preparing staging folder..." -ForegroundColor Cyan
 if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
@@ -26,11 +26,11 @@ $files = @(
     'stop-datasonar.ps1',
     'Start-DataSonar.cmd',
     'Stop-DataSonar.cmd',
+    'Reset-DataSonar.cmd',
     'start-datasonar.sh',
     'stop-datasonar.sh',
     '.env.example',
-    'README.md',
-    'end_to_end_test.py'
+    'README.md'
 )
 
 foreach ($file in $files) {
@@ -59,6 +59,7 @@ function Copy-Tree {
     }
 }
 
+Copy-Tree (Join-Path $root 'docs') (Join-Path $stage 'docs')
 Copy-Tree (Join-Path $root 'scripts') (Join-Path $stage 'scripts')
 Copy-Tree (Join-Path $root 'installer') (Join-Path $stage 'installer')
 Copy-Tree (Join-Path $root 'monitoring') (Join-Path $stage 'monitoring')
@@ -78,7 +79,7 @@ Requirements:
 - Docker Desktop (running)
 
 Start on Windows:
-1. Double-click Start-DataSonar.cmd, or run DataSonar-Setup-1.0.0.exe
+1. Double-click Start-DataSonar.cmd, or run DataSonar-Setup-1.0.4.exe
    if the installer is in this folder.
 2. Wait for the browser to open http://localhost:3000
 
@@ -98,34 +99,36 @@ Alert channels: EMAIL sends to Mailpit at http://localhost:8025, SLACK posts to 
 Slack incoming webhook URL, and WEBHOOK posts the alert JSON to your URL.
 
 Dashboard pages:
-- Upload CSV: paste or pick a CSV file and send it to Ingestion.
+- Upload CSV: pick a CSV file, send it to Ingestion, and see recent uploads.
 - Alert rules: create a rule and use Send test to check the destination.
+- Delivery log: see failed alerts and use Resend.
 - ML models: see model status and baseline stats, and retrain a model.
 - Account: change password, create, rotate, and revoke API keys.
 
 Send test data:
-Use the curl command from the main guide, or run:
-  pip install requests
-  python end_to_end_test.py
+Use the Upload CSV page, or send one event with curl from docs/SETUP.md.
 
 Stop on Windows: double-click Stop-DataSonar.cmd
 Stop on macOS/Linux: ./stop-datasonar.sh
+Reset all data (Windows, deletes Docker volumes): double-click Reset-DataSonar.cmd
 
 Optional tools:
 Mailpit inbox: http://localhost:8025
 Kafka UI:      http://localhost:8090
 RabbitMQ UI:   http://localhost:15672  (datasonar / datasonar_secret)
 
-Monitoring and logs (optional):
+Monitoring and logs (optional, off by default):
 docker compose --profile observability up -d
 Prometheus: http://localhost:9090
 Grafana:    http://localhost:3005  (admin / datasonar_grafana)
 Kibana:     http://localhost:5601  (open Analytics > Discover > DataSonar logs)
+ELK (Elasticsearch, Logstash, Kibana) needs about 1.2 GB of RAM.
+Start it only when you need log search, and stop it when you are done.
 '@
 
 Set-Content -Path (Join-Path $stage 'READ-ME-FIRST.txt') -Value $readme -Encoding ASCII
 
-$installerToInclude = if ($WithEnv) { Join-Path $dist 'DataSonar-Setup-1.0.0-private.exe' } else { $installerExe }
+$installerToInclude = if ($WithEnv) { Join-Path $dist 'DataSonar-Setup-1.0.4-private.exe' } else { $installerExe }
 if ($WithEnv) {
     $envFile = Join-Path $root '.env'
     if (Test-Path $envFile) {

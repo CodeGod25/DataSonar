@@ -51,7 +51,7 @@ app = FastAPI(
         "Real-time data quality scoring across 6 dimensions: "
         "completeness, accuracy, consistency, timeliness, validity, uniqueness."
     ),
-    version="1.0.0",
+    version="1.0.4",
     lifespan=lifespan,
     docs_url="/api/docs",
     redoc_url="/api/redoc",

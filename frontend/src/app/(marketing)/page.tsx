@@ -471,7 +471,7 @@ export default function LandingPage() {
                 <Download className="h-4 w-4" aria-hidden="true" />
               </a>
               <a
-                href="/downloads/DataSonar-Setup-1.0.0.exe"
+                href="/downloads/DataSonar-Setup-1.0.4.exe"
                 download
                 className="inline-flex h-12 items-center gap-2 rounded-full border border-ink/15 bg-surface px-6 text-sm font-medium text-ink transition-colors hover:border-ink/30 active:scale-[0.98]"
               >
@@ -746,7 +746,7 @@ export default function LandingPage() {
               <Download className="h-3.5 w-3.5" aria-hidden="true" />
             </a>
             <a
-              href="/downloads/DataSonar-Setup-1.0.0.exe"
+              href="/downloads/DataSonar-Setup-1.0.4.exe"
               download
               className="inline-flex items-center gap-1.5 transition-colors hover:text-ink"
             >

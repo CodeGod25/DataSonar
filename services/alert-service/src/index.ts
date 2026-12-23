@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import express from 'express';
 
 import { config } from './config';
@@ -126,6 +127,81 @@ app.get('/api/v1/deliveries', async (req, res) => {
   } catch (error) {
     console.error('Failed to list alert deliveries', error);
     res.status(500).json({ status: 'error', message: 'Failed to load alert deliveries' });
+  }
+});
+
+app.post('/api/v1/deliveries/:id/resend', async (req, res) => {
+  const id = String(req.params.id ?? '');
+  if (!/^[0-9a-fA-F-]{36}$/.test(id)) {
+    res.status(400).json({ status: 'error', message: 'Invalid delivery id' });
+    return;
+  }
+
+  try {
+    const delivery = await alertDeliveryRepository.getById(id);
+    if (!delivery) {
+      res.status(404).json({ status: 'error', message: 'Delivery not found' });
+      return;
+    }
+    if (delivery.status === 'SENT') {
+      res.status(400).json({ status: 'error', message: 'This alert was already sent.' });
+      return;
+    }
+
+    const rawSeverity = String(delivery.severity ?? 'high').toLowerCase();
+    const severity = ['low', 'medium', 'high', 'critical'].includes(rawSeverity)
+      ? (rawSeverity as 'low' | 'medium' | 'high' | 'critical')
+      : 'high';
+    const source = delivery.sourceId || delivery.pipelineId || 'unknown-source';
+    const alert = {
+      event_id: delivery.alertId || `resend-${crypto.randomUUID()}`,
+      source_id: source,
+      pipeline_id: delivery.pipelineId || source,
+      detected_at: new Date().toISOString(),
+      anomaly_types:
+        delivery.anomalyTypes.length > 0 ? delivery.anomalyTypes : ['alert'],
+      severity,
+      summary: delivery.summary || `Resent alert from rule "${delivery.ruleName}"`,
+      quality_score: delivery.qualityScore ?? 0,
+      record_count: 0,
+    };
+
+    const entry = {
+      ruleId: delivery.ruleId,
+      ruleName: delivery.ruleName,
+      channel: delivery.channel,
+      destination: delivery.destination,
+      alertId: delivery.alertId,
+      sourceId: delivery.sourceId,
+      pipelineId: delivery.pipelineId,
+      severity: severity.toUpperCase(),
+      anomalyTypes: alert.anomaly_types,
+      summary: alert.summary,
+      qualityScore: alert.quality_score,
+    };
+
+    try {
+      const provider = providerFor(delivery.channel as 'EMAIL' | 'SLACK' | 'WEBHOOK');
+      const sent = await provider.send(alert, delivery.destination);
+      if (!sent) {
+        await alertDeliveryRepository.record({ ...entry, status: 'FAILED', error: 'Provider returned false' });
+        res.status(502).json({ status: 'error', message: 'Resend failed: provider returned false' });
+        return;
+      }
+      await alertDeliveryRepository.record({ ...entry, status: 'SENT', error: null });
+      res.status(200).json({
+        status: 'success',
+        message: 'Alert resent',
+        data: { deliveryId: delivery.id, channel: delivery.channel },
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Delivery failed';
+      await alertDeliveryRepository.record({ ...entry, status: 'FAILED', error: message });
+      res.status(502).json({ status: 'error', message: `Resend failed: ${message}` });
+    }
+  } catch (error) {
+    console.error('Failed to resend alert delivery', error);
+    res.status(500).json({ status: 'error', message: 'Failed to resend alert' });
   }
 });
 

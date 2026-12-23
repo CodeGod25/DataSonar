@@ -9,7 +9,9 @@ import { getRedis, disconnectRedis } from './db/redis';
 import { disconnectPrisma, getPrisma } from './db/prisma';
 import { startWebSocketServer, stopWebSocketServer } from './websocket/server';
 import { errorHandler } from './middleware/error';
-import { requireAuth } from './middleware/auth';
+import { requireAuth, verifyJwt } from './middleware/auth';
+import { getOverviewMetrics } from './services/metrics.service';
+import { listPipelines } from './services/pipelines.service';
 import { MetricsRegistry, metricsHandler, metricsMiddleware } from './utils/metrics';
 import metricsRoutes from './routes/metrics.routes';
 import pipelinesRoutes from './routes/pipelines.routes';
@@ -74,6 +76,36 @@ async function main(): Promise<void> {
       uptime: process.uptime(),
       timestamp: new Date().toISOString(),
     });
+  });
+
+  // Public read-only overview for a dashboard share link. No login needed.
+  app.get('/api/public/overview', async (req, res) => {
+    const token = typeof req.query.token === 'string' ? req.query.token : '';
+    const payload = token ? verifyJwt(token) : null;
+    if (!payload || payload.type !== 'dashboard-share') {
+      res.status(401).json({ error: 'Invalid or expired share link' });
+      return;
+    }
+
+    try {
+      const [metrics, pipelines] = await Promise.all([getOverviewMetrics(), listPipelines()]);
+      res.json({
+        metrics,
+        pipelines: pipelines.map((pipeline) => ({
+          id: pipeline.id,
+          name: pipeline.name,
+          sourceType: pipeline.sourceType,
+          status: pipeline.status,
+          lastEventAt: pipeline.lastEventAt,
+          eventCount: pipeline.eventCount,
+          latestQualityScore: pipeline.latestQualityScore,
+        })),
+        generatedAt: new Date().toISOString(),
+      });
+    } catch (err) {
+      logger.error('Failed to build public overview', { error: (err as Error).message });
+      res.status(500).json({ error: 'Failed to fetch overview' });
+    }
   });
 
   // API Routes (JWT required, issued by the gateway)

@@ -26,7 +26,7 @@ test('landing page offers the local package download', async ({ page, request })
   const installer = page.getByRole('link', { name: /windows installer/i }).first();
   await expect(installer).toBeVisible();
   const installerHref = await installer.getAttribute('href');
-  expect(installerHref).toBe('/downloads/DataSonar-Setup-1.0.0.exe');
+  expect(installerHref).toBe('/downloads/DataSonar-Setup-1.0.4.exe');
   const installerResponse = await request.get(installerHref!);
   expect(installerResponse.status()).toBe(200);
   const installerBody = await installerResponse.body();

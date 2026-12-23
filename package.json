@@ -1,6 +1,6 @@
 {
   "name": "datasonar",
-  "version": "1.0.0",
+  "version": "1.0.4",
   "description": "> Real-time data pipeline quality monitoring & anomaly detection platform",
   "main": "index.js",
   "directories": {

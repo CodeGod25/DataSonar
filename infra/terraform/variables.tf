@@ -37,7 +37,7 @@ variable "helm_chart_path" {
 variable "image_tag" {
   description = "Container image tag for all DataSonar services. Use a fixed tag, not latest."
   type        = string
-  default     = "1.0.0"
+  default     = "1.0.4"
 
   validation {
     condition     = var.image_tag != "latest"

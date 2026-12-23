@@ -47,6 +47,10 @@ export function verifyJwt(token: string): JwtPayload | null {
     if (typeof payload.exp === 'number' && payload.exp * 1000 < Date.now()) {
       return null;
     }
+    // Read-only links made for the public share page have no user id.
+    if (payload.type === 'dashboard-share') {
+      return payload;
+    }
     if (!payload.userId) {
       return null;
     }
@@ -64,7 +68,7 @@ export function requireAuth(req: Request, res: Response, next: NextFunction): vo
   }
 
   const payload = verifyJwt(header.slice(7));
-  if (!payload) {
+  if (!payload || payload.type === 'dashboard-share' || !payload.userId) {
     res.status(401).json({ error: 'Invalid or expired token' });
     return;
   }

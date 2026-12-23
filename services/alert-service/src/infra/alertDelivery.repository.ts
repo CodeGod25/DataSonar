@@ -3,17 +3,17 @@ import { Pool } from 'pg';
 export type DeliveryStatus = 'SENT' | 'FAILED' | 'SUPPRESSED';
 
 export interface DeliveryRecordInput {
-  ruleId: string;
+  ruleId: string | null;
   ruleName: string;
   channel: string;
   destination: string;
-  alertId: string;
-  sourceId: string;
-  pipelineId: string;
-  severity: string;
+  alertId: string | null;
+  sourceId: string | null;
+  pipelineId: string | null;
+  severity: string | null;
   anomalyTypes: string[];
-  summary: string;
-  qualityScore: number;
+  summary: string | null;
+  qualityScore: number | null;
   status: DeliveryStatus;
   error?: string | null;
 }
@@ -33,6 +33,7 @@ export interface DeliveryRecord {
   qualityScore: number | null;
   status: DeliveryStatus;
   error: string | null;
+  attempts: number;
   createdAt: string;
 }
 
@@ -125,12 +126,16 @@ export class AlertDeliveryRepository implements DeliveryLog {
 
     const [result, countResult] = await Promise.all([
       this.pool.query(
-        `SELECT id, alert_config_id, rule_name, channel, destination, alert_id,
-                source_id, pipeline_id, severity, anomaly_types, summary,
-                quality_score, status, error, created_at
-         FROM alert_deliveries
+        `SELECT d.id, d.alert_config_id, d.rule_name, d.channel, d.destination, d.alert_id,
+                d.source_id, d.pipeline_id, d.severity, d.anomaly_types, d.summary,
+                d.quality_score, d.status, d.error, d.created_at,
+                CASE WHEN d.alert_id IS NULL THEN 1 ELSE (
+                  SELECT COUNT(*)::int FROM alert_deliveries d2
+                  WHERE d2.alert_id = d.alert_id AND d2.rule_name = d.rule_name
+                ) END AS attempts
+         FROM alert_deliveries d
          ${whereClause}
-         ORDER BY created_at DESC
+         ORDER BY d.created_at DESC
          LIMIT ${limitPlaceholder} OFFSET ${offsetPlaceholder}`,
         [...values, query.limit, query.offset]
       ),
@@ -155,6 +160,7 @@ export class AlertDeliveryRepository implements DeliveryLog {
       qualityScore: row.quality_score === null ? null : Number(row.quality_score),
       status: String(row.status) as DeliveryStatus,
       error: row.error ? String(row.error) : null,
+      attempts: Number(row.attempts ?? 1),
       createdAt:
         row.created_at instanceof Date
           ? row.created_at.toISOString()
@@ -164,6 +170,45 @@ export class AlertDeliveryRepository implements DeliveryLog {
     return {
       deliveries,
       total: Number(countResult.rows[0]?.total ?? 0),
+    };
+  }
+
+  async getById(id: string): Promise<DeliveryRecord | null> {
+    const result = await this.pool.query(
+      `SELECT d.id, d.alert_config_id, d.rule_name, d.channel, d.destination, d.alert_id,
+              d.source_id, d.pipeline_id, d.severity, d.anomaly_types, d.summary,
+              d.quality_score, d.status, d.error, d.created_at,
+              CASE WHEN d.alert_id IS NULL THEN 1 ELSE (
+                SELECT COUNT(*)::int FROM alert_deliveries d2
+                WHERE d2.alert_id = d.alert_id AND d2.rule_name = d.rule_name
+              ) END AS attempts
+       FROM alert_deliveries d
+       WHERE d.id = $1`,
+      [id]
+    );
+    const row = result.rows[0];
+    if (!row) return null;
+
+    return {
+      id: String(row.id),
+      ruleId: row.alert_config_id ? String(row.alert_config_id) : null,
+      ruleName: String(row.rule_name),
+      channel: String(row.channel),
+      destination: String(row.destination),
+      alertId: row.alert_id ? String(row.alert_id) : null,
+      sourceId: row.source_id ? String(row.source_id) : null,
+      pipelineId: row.pipeline_id ? String(row.pipeline_id) : null,
+      severity: row.severity ? String(row.severity) : null,
+      anomalyTypes: Array.isArray(row.anomaly_types) ? row.anomaly_types.map(String) : [],
+      summary: row.summary ? String(row.summary) : null,
+      qualityScore: row.quality_score === null ? null : Number(row.quality_score),
+      status: String(row.status) as DeliveryStatus,
+      error: row.error ? String(row.error) : null,
+      attempts: Number(row.attempts ?? 1),
+      createdAt:
+        row.created_at instanceof Date
+          ? row.created_at.toISOString()
+          : String(row.created_at),
     };
   }
 

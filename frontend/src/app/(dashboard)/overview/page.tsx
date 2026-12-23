@@ -1,18 +1,49 @@
 'use client';
 
-import type { CSSProperties } from 'react';
-import { RefreshCw } from 'lucide-react';
+import { useState, type CSSProperties } from 'react';
+import { RefreshCw, Share2 } from 'lucide-react';
 import { VolumeChart } from '@/components/charts/VolumeChart';
 import { QualityTrendChart } from '@/components/charts/QualityTrendChart';
 import { PageContainer, PageError, PageHeader, PageLoading } from '@/components/layout/Page';
 import { AnimatedNumber } from '@/components/ui/AnimatedNumber';
 import { useOverview } from '@/hooks/useDashboardData';
+import { canEditPipelines, useAuth } from '@/hooks/useAuth';
+import { createDashboardShareLink, getApiErrorMessage } from '@/lib/gateway';
 import { cn, formatCompact, formatScore } from '@/lib/utils';
 
 const delay = (ms: number) => ({ '--ds-delay': `${ms}ms` }) as CSSProperties;
 
 export default function OverviewPage() {
   const { data: metrics, isLoading, error, isFetching, refetch } = useOverview();
+  const { user } = useAuth();
+  const [shareUrl, setShareUrl] = useState<string | null>(null);
+  const [shareError, setShareError] = useState<string | null>(null);
+  const [shareBusy, setShareBusy] = useState(false);
+  const [copied, setCopied] = useState(false);
+
+  const handleShare = async () => {
+    setShareBusy(true);
+    setShareError(null);
+    setCopied(false);
+    try {
+      const result = await createDashboardShareLink();
+      setShareUrl(`${window.location.origin}/share?token=${encodeURIComponent(result.token)}`);
+    } catch (err) {
+      setShareError(getApiErrorMessage(err, 'Could not create share link.'));
+    } finally {
+      setShareBusy(false);
+    }
+  };
+
+  const handleCopy = async () => {
+    if (!shareUrl) return;
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      setCopied(true);
+    } catch {
+      setCopied(false);
+    }
+  };
 
   if (isLoading) {
     return <PageLoading label="Loading overview" />;
@@ -56,6 +87,17 @@ export default function OverviewPage() {
         description="Pipeline health and data quality across your clusters over the last 24 hours"
       >
         <span className="text-xs text-ink-muted">Last 24 hours</span>
+        {canEditPipelines(user?.role) && (
+          <button
+            type="button"
+            onClick={handleShare}
+            disabled={shareBusy}
+            className="inline-flex h-10 items-center gap-2 rounded-full border border-ink/15 bg-surface px-4 text-sm font-medium text-ink transition-colors hover:border-ink/30 active:scale-[0.98] disabled:opacity-60"
+          >
+            <Share2 className="h-4 w-4" aria-hidden="true" />
+            {shareBusy ? 'Creating...' : 'Share view'}
+          </button>
+        )}
         <button
           type="button"
           onClick={() => refetch()}
@@ -69,6 +111,44 @@ export default function OverviewPage() {
           Refresh
         </button>
       </PageHeader>
+
+      {shareError && (
+        <p role="alert" className="mb-4 rounded-2xl border border-crit/20 bg-crit-soft px-4 py-3 text-sm text-crit">
+          {shareError}
+        </p>
+      )}
+
+      {shareUrl && (
+        <div className="mb-4 rounded-2xl border border-accent/30 bg-accent-soft p-4">
+          <p className="text-sm font-medium text-ink">Read-only dashboard link (valid for 7 days)</p>
+          <p className="mt-1 text-xs text-ink-secondary">
+            Anyone with this link can see the overview numbers and pipeline list without a login.
+          </p>
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <input
+              readOnly
+              value={shareUrl}
+              aria-label="Read-only dashboard link"
+              onFocus={(event) => event.currentTarget.select()}
+              className="h-10 min-w-0 flex-1 rounded-full border border-line bg-surface px-4 font-mono text-xs text-ink"
+            />
+            <button
+              type="button"
+              onClick={handleCopy}
+              className="inline-flex h-10 items-center rounded-full bg-accent px-4 text-sm font-medium text-white hover:bg-accent-strong"
+            >
+              {copied ? 'Copied' : 'Copy'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setShareUrl(null)}
+              className="inline-flex h-10 items-center rounded-full border border-ink/15 bg-surface px-4 text-sm font-medium text-ink hover:border-ink/30"
+            >
+              Close
+            </button>
+          </div>
+        </div>
+      )}
 
       <div className="space-y-4">
         <section

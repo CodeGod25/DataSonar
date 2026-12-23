@@ -13,6 +13,7 @@ export interface JwtPayload {
   userId: string;
   email: string;
   role: Role;
+  type?: string;
 }
 
 export interface AuthTokens {
@@ -96,7 +97,7 @@ export class AuthService {
 
   private async sendVerification(user: User): Promise<boolean> {
     const token = jwt.sign(
-      { userId: user.id, type: 'email-verification' },
+      { userId: user.id, email: user.email, type: 'email-verification' },
       this.resetSecret(user.passwordHash),
       { expiresIn: '24h' } as jwt.SignOptions
     );
@@ -114,7 +115,10 @@ export class AuthService {
    * Mark an account as verified from a valid verification token.
    */
   async verifyEmail(token: string): Promise<void> {
-    const decoded = jwt.decode(token) as { userId?: string; type?: string } | string | null;
+    const decoded = jwt.decode(token) as
+      | { userId?: string; email?: string; type?: string }
+      | string
+      | null;
     if (
       !decoded ||
       typeof decoded === 'string' ||
@@ -126,6 +130,12 @@ export class AuthService {
 
     const user = await prisma.user.findUnique({ where: { id: decoded.userId } });
     if (!user) {
+      throw new AppError('Invalid or expired verification link', 400);
+    }
+
+    // The link belongs to the email address it was sent to. An old link then
+    // stops working after the user changes their email.
+    if (!decoded.email || decoded.email !== user.email) {
       throw new AppError('Invalid or expired verification link', 400);
     }
 
@@ -216,25 +226,55 @@ export class AuthService {
     return toSafeUser(user);
   }
 
-  async updateProfile(userId: string, data: Partial<{ firstName: string; lastName: string; email: string }>): Promise<SafeUser> {
-    // If email is being changed, check uniqueness
-    if (data.email) {
-      const existing = await prisma.user.findUnique({
-        where: { email: data.email },
-      });
+  async updateProfile(
+    userId: string,
+    data: Partial<{ firstName: string; lastName: string; email: string }>
+  ): Promise<{ user: SafeUser; verificationSent: boolean }> {
+    const current = await prisma.user.findUnique({ where: { id: userId } });
+    if (!current) {
+      throw new AppError('User not found', 404);
+    }
+
+    const update: Partial<{
+      firstName: string;
+      lastName: string;
+      email: string;
+      emailVerified: boolean;
+    }> = {};
+    if (data.firstName !== undefined) update.firstName = data.firstName;
+    if (data.lastName !== undefined) update.lastName = data.lastName;
+
+    let emailChanged = false;
+    if (data.email !== undefined && data.email !== current.email) {
+      const existing = await prisma.user.findUnique({ where: { email: data.email } });
       if (existing && existing.id !== userId) {
         throw new AppError('Email already in use', 409);
       }
+      update.email = data.email;
+      emailChanged = true;
+      // On a real server the new email must be verified before the next sign-in.
+      if (config.auth.emailVerificationRequired) {
+        update.emailVerified = false;
+      }
+    }
+
+    if (Object.keys(update).length === 0) {
+      return { user: toSafeUser(current), verificationSent: false };
     }
 
     const user = await prisma.user.update({
       where: { id: userId },
-      data,
+      data: update,
     });
 
-    await this.createAuditLog(userId, 'UPDATE', 'user', userId, { fields: Object.keys(data) });
+    await this.createAuditLog(userId, 'UPDATE', 'user', userId, { fields: Object.keys(update) });
 
-    return toSafeUser(user);
+    const verificationSent =
+      emailChanged && config.auth.emailVerificationRequired
+        ? await this.sendVerification(user)
+        : false;
+
+    return { user: toSafeUser(user), verificationSent };
   }
 
   async changePassword(userId: string, currentPassword: string, newPassword: string): Promise<void> {

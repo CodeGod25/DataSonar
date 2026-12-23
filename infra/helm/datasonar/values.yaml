@@ -2,7 +2,7 @@ image:
   registry: docker.io
   repositoryPrefix: datasonar
   # Use a fixed tag, not latest. Each service can override it with services.<name>.tag.
-  tag: "1.0.0"
+  tag: "1.0.4"
   pullPolicy: IfNotPresent
 
 ingress:
