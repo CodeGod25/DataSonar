@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 jest.mock('@/hooks/useAuth', () => ({
@@ -9,12 +9,20 @@ const mockListAlertConfigs = jest.fn();
 const mockCreateAlertConfig = jest.fn();
 const mockDeleteAlertConfig = jest.fn();
 const mockTestAlertConfig = jest.fn();
+const mockListMetricAlertRules = jest.fn();
+const mockCreateMetricAlertRule = jest.fn();
+const mockDeleteMetricAlertRule = jest.fn();
+const mockTestMetricAlertRule = jest.fn();
 
 jest.mock('@/lib/gateway', () => ({
   listAlertConfigs: (...args: unknown[]) => mockListAlertConfigs(...args),
   createAlertConfig: (...args: unknown[]) => mockCreateAlertConfig(...args),
   deleteAlertConfig: (...args: unknown[]) => mockDeleteAlertConfig(...args),
   testAlertConfig: (...args: unknown[]) => mockTestAlertConfig(...args),
+  listMetricAlertRules: (...args: unknown[]) => mockListMetricAlertRules(...args),
+  createMetricAlertRule: (...args: unknown[]) => mockCreateMetricAlertRule(...args),
+  deleteMetricAlertRule: (...args: unknown[]) => mockDeleteMetricAlertRule(...args),
+  testMetricAlertRule: (...args: unknown[]) => mockTestMetricAlertRule(...args),
   getApiErrorMessage: (error: unknown, fallback: string) =>
     error instanceof Error ? error.message : fallback,
 }));
@@ -38,6 +46,11 @@ describe('AlertSettingsPage', () => {
     mockCreateAlertConfig.mockReset();
     mockDeleteAlertConfig.mockReset();
     mockTestAlertConfig.mockReset();
+    mockListMetricAlertRules.mockReset();
+    mockCreateMetricAlertRule.mockReset();
+    mockDeleteMetricAlertRule.mockReset();
+    mockTestMetricAlertRule.mockReset();
+    mockListMetricAlertRules.mockResolvedValue([]);
   });
 
   it('renders configured alert rules', async () => {
@@ -71,15 +84,16 @@ describe('AlertSettingsPage', () => {
 
     await screen.findByText('No alert rules yet');
 
-    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Slack critical' } });
-    fireEvent.change(screen.getByLabelText('Channel'), { target: { value: 'SLACK' } });
-    fireEvent.change(screen.getByLabelText('Destination'), {
+    const form = screen.getByRole('button', { name: 'Create rule' }).closest('form') as HTMLFormElement;
+    fireEvent.change(within(form).getByLabelText('Name'), { target: { value: 'Slack critical' } });
+    fireEvent.change(within(form).getByLabelText('Channel'), { target: { value: 'SLACK' } });
+    fireEvent.change(within(form).getByLabelText('Destination'), {
       target: { value: '#data-alerts' },
     });
-    fireEvent.change(screen.getByLabelText('Source filter'), {
+    fireEvent.change(within(form).getByLabelText('Source filter'), {
       target: { value: 'orders-stream, payments-cdc' },
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Create rule' }));
+    fireEvent.click(within(form).getByRole('button', { name: 'Create rule' }));
 
     await waitFor(() => {
       expect(mockCreateAlertConfig).toHaveBeenCalledWith({
