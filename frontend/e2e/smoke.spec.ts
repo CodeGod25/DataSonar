@@ -44,7 +44,7 @@ test('signs in and opens the new dashboard pages', async ({ page }) => {
   await expect(page.getByText('pretrained-stable')).toBeVisible({ timeout: 15_000 });
 
   await page.getByRole('link', { name: 'Alert rules' }).first().click();
-  await expect(page.getByRole('heading', { name: 'Alert rules' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Alert rules', exact: true })).toBeVisible();
 });
 
 test('uploads a CSV file and sends it to Ingestion', async ({ page }) => {

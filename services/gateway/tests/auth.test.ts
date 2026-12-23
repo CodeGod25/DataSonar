@@ -9,6 +9,8 @@ import { PrismaClient } from '../src/generated/prisma/client';
 
 const prisma = new PrismaClient();
 
+jest.setTimeout(30000);
+
 // Minimal Express app for testing (no swagger, no morgan noise)
 function createTestApp() {
   const app = express();

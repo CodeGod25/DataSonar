@@ -14,6 +14,7 @@ import { SlackProvider } from './providers/slack.provider';
 import { WebhookProvider } from './providers/webhook.provider';
 import { DedupService } from './services/dedup.service';
 import { MetricEvaluatorService } from './services/metricEvaluator.service';
+import { errorMessage } from './utils/errorMessage';
 import { MetricsRegistry, metricsHandler, metricsMiddleware } from './utils/metrics';
 
 const app = express();
@@ -195,7 +196,7 @@ app.post('/api/v1/deliveries/:id/resend', async (req, res) => {
         data: { deliveryId: delivery.id, channel: delivery.channel },
       });
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'Delivery failed';
+      const message = errorMessage(error);
       await alertDeliveryRepository.record({ ...entry, status: 'FAILED', error: message });
       res.status(502).json({ status: 'error', message: `Resend failed: ${message}` });
     }

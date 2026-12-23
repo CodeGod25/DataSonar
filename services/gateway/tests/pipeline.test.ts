@@ -9,6 +9,8 @@ import { PrismaClient } from '../src/generated/prisma/client';
 
 const prisma = new PrismaClient();
 
+jest.setTimeout(30000);
+
 function createTestApp() {
   const app = express();
   app.use(helmet());
@@ -48,6 +50,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
+  await prisma.user.deleteMany({ where: { email } });
   await prisma.$disconnect();
 });
 

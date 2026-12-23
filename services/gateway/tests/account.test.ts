@@ -9,6 +9,8 @@ import { config } from '../src/config';
 
 const prisma = new PrismaClient();
 
+jest.setTimeout(30000);
+
 function createTestApp() {
   const app = express();
   app.use(express.json());

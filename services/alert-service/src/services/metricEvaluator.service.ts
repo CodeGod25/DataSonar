@@ -12,6 +12,7 @@ import {
 } from '../infra/metricRule.repository';
 import { NotificationProvider } from '../providers/provider.interface';
 import { AlertPayload } from '../schemas/alert.schema';
+import { errorMessage } from '../utils/errorMessage';
 import { DedupService } from './dedup.service';
 
 export type EvaluationSummary = {
@@ -238,7 +239,7 @@ export class MetricEvaluatorService {
       });
       return true;
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'Delivery failed';
+      const message = errorMessage(error);
       await this.record(alert, rule, 'FAILED', message);
       console.error('Metric alert delivery failed', { rule: rule.name, source, error: message });
       return false;
@@ -321,7 +322,7 @@ export class MetricEvaluatorService {
       await this.record(alert, rule, 'SENT');
       return { ok: true };
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'Delivery failed';
+      const message = errorMessage(error);
       await this.record(alert, rule, 'FAILED', message);
       return { ok: false, error: message };
     }

@@ -10,6 +10,7 @@ import { NotificationProvider } from './providers/provider.interface';
 import { alertSchema, AlertPayload } from './schemas/alert.schema';
 import { DedupService } from './services/dedup.service';
 import { ruleMatchesAlert } from './services/ruleMatcher.service';
+import { errorMessage } from './utils/errorMessage';
 
 export interface AlertRuleSource {
   listActiveRules(): Promise<AlertRule[]>;
@@ -110,7 +111,7 @@ export class MessageProcessor {
       await this.record(alert, rule, 'SENT');
       return { ok: true };
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'Delivery failed';
+      const message = errorMessage(error);
       await this.record(alert, rule, 'FAILED', message);
       return { ok: false, error: message };
     }
@@ -172,7 +173,7 @@ export class MessageProcessor {
         await this.record(alert, rule, 'SENT');
       } catch (error) {
         failed += 1;
-        const message = error instanceof Error ? error.message : 'Delivery failed';
+        const message = errorMessage(error);
         await this.record(alert, rule, 'FAILED', message);
       }
     }
