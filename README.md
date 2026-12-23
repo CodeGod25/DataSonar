@@ -230,7 +230,11 @@ Postgres. The rule destination is used for each channel:
 - `EMAIL` sends through the SMTP server in `SMTP_CONN_STRING`. Locally this is
   Mailpit, so test emails appear at http://localhost:8025.
 - `SLACK` posts a Block Kit message to the rule destination, which must be a
-  Slack incoming webhook URL (`https://hooks.slack.com/services/...`).
+  Slack incoming webhook URL (`https://hooks.slack.com/services/...`). To get
+  one, open https://api.slack.com/apps, create an app, turn on **Incoming
+  Webhooks**, add a webhook to your channel, and paste the URL in the rule.
+  The rule form shows this link when you pick `SLACK`. `SLACK_WEBHOOK_URL` in
+  the environment is an optional fallback for rules with an empty destination.
 - `WEBHOOK` posts the alert JSON to the rule destination URL with the
   `X-DataSonar-Event: alert` header.
 
@@ -264,6 +268,10 @@ default 3) and then move to the RabbitMQ dead letter queue.
 
 - Roles: `VIEWER` can read. `EDITOR` can also change pipelines and alert rules.
   `ADMIN` can delete pipelines, manage users, and read the audit log.
+- The first account on a new install becomes `ADMIN`. Later accounts start as
+  `VIEWER`. In the local Docker stack `EMAIL_VERIFICATION_REQUIRED=false`, so
+  new accounts can sign in at once. Leave it `true` on a real server; new
+  accounts then open the link in their verification email first.
 - Admins see two extra pages: **Users** (`/settings/users`) changes roles and
   account status, and **Audit log** (`/settings/audit`) lists sign-ins and
   changes to pipelines, alert rules, API keys, and users. Old audit rows are

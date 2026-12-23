@@ -4,8 +4,12 @@ import { AlertPayload } from '../schemas/alert.schema';
 import { NotificationProvider } from './provider.interface';
 
 export class SlackProvider implements NotificationProvider {
+  // Optional fallback used when a rule has no destination set.
+  constructor(private readonly defaultWebhookUrl?: string) {}
+
   async send(alert: AlertPayload, webhookUrl: string): Promise<boolean> {
-    if (!webhookUrl) {
+    const target = webhookUrl?.trim() || this.defaultWebhookUrl?.trim();
+    if (!target) {
       throw new Error('Slack destination is empty');
     }
 
@@ -37,7 +41,7 @@ export class SlackProvider implements NotificationProvider {
       },
     ];
 
-    await axios.post(webhookUrl, { text, blocks }, { timeout: 10000 });
+    await axios.post(target, { text, blocks }, { timeout: 10000 });
     return true;
   }
 }

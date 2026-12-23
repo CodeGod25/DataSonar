@@ -200,6 +200,20 @@ export default function AlertSettingsPage() {
                 placeholder={destinationPlaceholder[channel]}
                 className={inputClass}
               />
+              {channel === 'SLACK' && (
+                <p className="mt-1.5 text-xs text-ink-muted">
+                  Paste a Slack incoming webhook URL. In Slack, create an app, turn on
+                  Incoming Webhooks, and add one to your channel.{' '}
+                  <a
+                    href="https://api.slack.com/messaging/webhooks"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="font-medium text-accent underline-offset-2 hover:underline"
+                  >
+                    Slack webhook guide
+                  </a>
+                </p>
+              )}
             </div>
 
             <fieldset>

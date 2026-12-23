@@ -253,7 +253,7 @@
       REDIS_PORT: 6379
       REDIS_PASSWORD: datasonar_secret
       DEDUP_TTL_SECONDS: 900
-      SLACK_WEBHOOK_URL: ""
+      SLACK_WEBHOOK_URL: ${SLACK_WEBHOOK_URL:-}
       SMTP_CONN_STRING: "smtp://mailpit:1025"
       SMTP_FROM: "no-reply@datasonar.local"
       WEBHOOK_URL: ""
@@ -378,6 +378,7 @@
       SMTP_PASS: ${SMTP_PASS:-}
       SMTP_SECURE: ${SMTP_SECURE:-false}
       SMTP_FROM: ${SMTP_FROM:-no-reply@datasonar.local}
+      EMAIL_VERIFICATION_REQUIRED: ${EMAIL_VERIFICATION_REQUIRED:-false}
       AUDIT_RETENTION_DAYS: "90"
     depends_on:
       postgres:

@@ -90,9 +90,12 @@ The frontend runs in Docker. The first start takes a few minutes: Docker
 downloads images and builds the services. Later starts are faster.
 
 Accounts:
-Log in with the account that already exists in your local database. New
-accounts must verify their email address first; locally the link appears in
-Mailpit at http://localhost:8025.
+Sign up on the login page. The first account on a new install becomes the
+ADMIN, so you can manage users, delete pipelines, and read the audit log.
+On this local stack email verification is off (EMAIL_VERIFICATION_REQUIRED=false),
+so you can sign in at once. Later accounts start as VIEWER.
+Alert channels: EMAIL sends to Mailpit at http://localhost:8025, SLACK posts to a
+Slack incoming webhook URL, and WEBHOOK posts the alert JSON to your URL.
 
 Dashboard pages:
 - Upload CSV: paste or pick a CSV file and send it to Ingestion.

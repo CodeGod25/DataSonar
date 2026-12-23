@@ -53,7 +53,7 @@ const alertConfigRepository = new AlertConfigRepository(config.databaseUrl);
 const alertDeliveryRepository = new AlertDeliveryRepository(config.databaseUrl);
 const dedupService = new DedupService(redisClient, config.dedupTtlSeconds);
 
-const slackProvider = new SlackProvider();
+const slackProvider = new SlackProvider(config.slackWebhookUrl);
 const emailProvider = new EmailProvider({
   smtpConnString: config.smtpConnString,
   from: config.smtpFrom,

@@ -49,36 +49,47 @@ function toSafeUser(user: User): SafeUser {
 
 export class AuthService {
   async register(input: RegisterInput): Promise<{ user: SafeUser; verificationSent: boolean }> {
-    // Check if user already exists
-    const existing = await prisma.user.findUnique({
-      where: { email: input.email },
-    });
+    const verificationRequired = config.auth.emailVerificationRequired;
 
-    if (existing) {
-      throw new AppError('Email already registered', 409);
-    }
-
-    // Hash password
+    // Hash password before the transaction starts.
     const passwordHash = await bcrypt.hash(input.password, config.bcrypt.saltRounds);
 
-    // Create user. New accounts must verify their email before sign-in.
-    const user = await prisma.user.create({
-      data: {
-        email: input.email,
-        passwordHash,
-        firstName: input.firstName,
-        lastName: input.lastName,
-        role: Role.VIEWER, // Default role
-        emailVerified: false,
-      },
+    // The first account on a new install becomes ADMIN, so a fresh local
+    // database always has someone who can manage users and pipelines.
+    const user = await prisma.$transaction(async (tx) => {
+      const existing = await tx.user.findUnique({
+        where: { email: input.email },
+      });
+
+      if (existing) {
+        throw new AppError('Email already registered', 409);
+      }
+
+      const userCount = await tx.user.count();
+      const role = userCount === 0 ? Role.ADMIN : Role.VIEWER;
+
+      return tx.user.create({
+        data: {
+          email: input.email,
+          passwordHash,
+          firstName: input.firstName,
+          lastName: input.lastName,
+          role,
+          emailVerified: !verificationRequired,
+        },
+      });
     });
 
-    const verificationSent = await this.sendVerification(user);
+    const verificationSent = verificationRequired ? await this.sendVerification(user) : false;
 
     // Audit log
-    await this.createAuditLog(user.id, 'CREATE', 'user', user.id);
+    await this.createAuditLog(user.id, 'CREATE', 'user', user.id, { role: user.role });
 
-    logger.info('User registered successfully', { userId: user.id, email: user.email });
+    logger.info('User registered successfully', {
+      userId: user.id,
+      email: user.email,
+      role: user.role,
+    });
 
     return { user: toSafeUser(user), verificationSent };
   }

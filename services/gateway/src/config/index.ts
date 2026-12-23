@@ -41,6 +41,13 @@ export const config = {
   bcrypt: {
     saltRounds: 12,
   },
+  auth: {
+    // When false, new accounts are verified at once. The local Docker stack
+    // sets this to false so a new PC works without a mail inbox. Default: true.
+    emailVerificationRequired: !['0', 'false', 'no', 'off'].includes(
+      String(process.env.EMAIL_VERIFICATION_REQUIRED ?? 'true').toLowerCase()
+    ),
+  },
   rateLimit: {
     windowMs: 15 * 60 * 1000, // 15 minutes
     max: 100, // requests per window

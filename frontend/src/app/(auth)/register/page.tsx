@@ -7,7 +7,7 @@ import { getApiErrorMessage, registerUser } from '@/lib/gateway';
 
 export default function RegisterPage() {
   const router = useRouter();
-  const [sentEmail, setSentEmail] = useState<string | null>(null);
+  const [created, setCreated] = useState<{ email: string; verificationSent: boolean } | null>(null);
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
   const [email, setEmail] = useState('');
@@ -33,7 +33,7 @@ export default function RegisterPage() {
         email: email.trim(),
         password,
       });
-      setSentEmail(result.user.email);
+      setCreated({ email: result.user.email, verificationSent: result.verificationSent });
     } catch (err) {
       setError(getApiErrorMessage(err, 'Could not create the account. Check that the Gateway is running.'));
     } finally {
@@ -44,18 +44,39 @@ export default function RegisterPage() {
   const inputClass =
     'h-11 w-full rounded-full border border-line bg-canvas px-4 text-sm text-ink outline-none transition-colors placeholder:text-ink-muted hover:border-ink/20 focus:border-accent/60';
 
-  if (sentEmail) {
+  if (created && !created.verificationSent) {
+    return (
+      <div className="motion-rise rounded-[32px] border border-line bg-surface p-7 shadow-sm sm:p-9">
+        <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-accent">Console</p>
+        <h1 className="mt-3 text-3xl font-semibold tracking-[-0.03em] text-ink">Your account is ready</h1>
+        <p className="mt-2 text-sm text-ink-secondary">
+          The account for <span className="font-medium text-ink">{created.email}</span> is active.
+          You can sign in now. The first account on a new install gets the ADMIN role.
+        </p>
+        <div className="mt-7">
+          <Link
+            href="/login"
+            className="inline-flex h-11 items-center rounded-full bg-accent px-6 text-sm font-medium text-white transition-colors hover:bg-accent-strong"
+          >
+            Go to sign in
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  if (created) {
     return (
       <div className="motion-rise rounded-[32px] border border-line bg-surface p-7 shadow-sm sm:p-9">
         <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-accent">Console</p>
         <h1 className="mt-3 text-3xl font-semibold tracking-[-0.03em] text-ink">Check your email</h1>
         <p className="mt-2 text-sm text-ink-secondary">
-          We sent a verification link to <span className="font-medium text-ink">{sentEmail}</span>.
+          We sent a verification link to <span className="font-medium text-ink">{created.email}</span>.
           Open the link to activate the account, then sign in. Locally, open Mailpit at port 8025.
         </p>
         <div className="mt-7 space-y-5">
           <Link
-            href={`/verify-email?email=${encodeURIComponent(sentEmail)}`}
+            href={`/verify-email?email=${encodeURIComponent(created.email)}`}
             className="inline-flex h-11 items-center rounded-full bg-accent px-6 text-sm font-medium text-white transition-colors hover:bg-accent-strong"
           >
             Resend verification email
@@ -75,7 +96,7 @@ export default function RegisterPage() {
       <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-accent">Console</p>
       <h1 className="mt-3 text-3xl font-semibold tracking-[-0.03em] text-ink">Create an account</h1>
       <p className="mt-2 text-sm text-ink-secondary">
-        New accounts start with view access. An admin can raise your role.
+        The first account on a new install becomes an admin. Later accounts start with view access.
       </p>
 
       <form onSubmit={handleSubmit} className="mt-7 space-y-4" noValidate>
