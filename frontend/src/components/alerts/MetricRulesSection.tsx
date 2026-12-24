@@ -85,8 +85,12 @@ export function MetricRulesSection({ canEdit }: { canEdit: boolean }) {
     event.preventDefault();
     setMessage(null);
 
-    if (!name.trim() || !destination.trim()) {
-      setMessage({ tone: 'error', text: 'Name and destination are required.' });
+    if (!name.trim()) {
+      setMessage({ tone: 'error', text: 'Name is required.' });
+      return;
+    }
+    if (channel !== 'EMAIL' && !destination.trim()) {
+      setMessage({ tone: 'error', text: 'Destination is required for this channel.' });
       return;
     }
     const windowNumber = Number(windowMinutes);
@@ -371,7 +375,8 @@ export function MetricRulesSection({ canEdit }: { canEdit: boolean }) {
                     {rule.pipeline || 'all pipelines'} · {describeCondition(rule)}
                   </p>
                   <p className="mt-1 break-all text-xs text-ink-muted">
-                    {rule.destination} · Cooldown {rule.cooldownMinutes} min
+                    {rule.destination || 'All users (account emails)'} · Cooldown{' '}
+                    {rule.cooldownMinutes} min
                   </p>
                   {ruleMessage?.id === rule.id && (
                     <p

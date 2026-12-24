@@ -11,13 +11,33 @@ const prisma = new PrismaClient();
 const CreateAlertConfigSchema = z.object({
   name: z.string().min(1, 'Name is required').max(100),
   channel: z.enum(['EMAIL', 'SLACK', 'WEBHOOK']),
-  destination: z.string().min(1, 'Destination is required').max(500),
+  destination: z.string().trim().max(500).default(''),
   severityFilter: z.array(z.enum(['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'])).default(['HIGH', 'CRITICAL']),
   sourceFilter: z.array(z.string()).default([]),
   cooldownMinutes: z.number().int().min(1).max(1440).default(15),
 });
 
 const UpdateAlertConfigSchema = CreateAlertConfigSchema.partial();
+
+const EMAIL_PATTERN = /^[^\s@,]+@[^\s@,]+\.[^\s@,]+$/;
+
+/** An empty EMAIL destination means: email every active user account. */
+function destinationError(channel: AlertChannel, destination: string): string | null {
+  if (channel !== 'EMAIL' && !destination) {
+    return 'Destination is required for this channel';
+  }
+  if (channel === 'EMAIL' && destination) {
+    const valid = destination
+      .split(',')
+      .map((item) => item.trim())
+      .filter(Boolean)
+      .every((item) => EMAIL_PATTERN.test(item));
+    if (!valid) {
+      return 'Enter valid email addresses separated by commas';
+    }
+  }
+  return null;
+}
 
 export class AlertConfigController {
   /**
@@ -69,6 +89,11 @@ export class AlertConfigController {
   async create(req: Request, res: Response): Promise<void> {
     try {
       const data = CreateAlertConfigSchema.parse(req.body);
+      const invalid = destinationError(data.channel, data.destination);
+      if (invalid) {
+        res.status(400).json({ status: 'error', message: invalid });
+        return;
+      }
 
       const config = await prisma.alertConfig.create({
         data: {
@@ -131,6 +156,12 @@ export class AlertConfigController {
       }
 
       const data = UpdateAlertConfigSchema.parse(req.body);
+      const nextDestination = ((data.destination ?? existing.destination) ?? '').trim();
+      const invalid = destinationError(data.channel ?? existing.channel, nextDestination);
+      if (invalid) {
+        res.status(400).json({ status: 'error', message: invalid });
+        return;
+      }
 
       const updated = await prisma.alertConfig.update({
         where: { id },
@@ -225,9 +256,13 @@ export class AlertConfigController {
 
       logger.info('Test alert sent', { configId: id, userId: req.user!.userId });
 
+      const resolvedDestination =
+        typeof body.data?.['destination'] === 'string' && body.data['destination']
+          ? body.data['destination']
+          : existing.destination;
       res.status(200).json({
         status: 'success',
-        message: `Test alert sent to ${existing.destination}`,
+        message: `Test alert sent to ${resolvedDestination}`,
         data: body.data ?? {},
       });
     } catch (error) {

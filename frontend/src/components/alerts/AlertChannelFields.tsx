@@ -15,7 +15,7 @@ export const alertSeverityTone: Record<AlertSeverity, string> = {
 };
 
 const destinationPlaceholder: Record<AlertChannel, string> = {
-  EMAIL: 'oncall@company.com',
+  EMAIL: 'All users (leave empty)',
   SLACK: 'https://hooks.slack.com/services/...',
   WEBHOOK: 'https://hooks.company.com/datasonar',
 };
@@ -68,6 +68,12 @@ export function AlertDestinationField({ id, channel, destination, onChange }: De
         placeholder={destinationPlaceholder[channel]}
         className={alertInputClass}
       />
+      {channel === 'EMAIL' && (
+        <p className="mt-1.5 text-xs text-ink-muted">
+          Leave empty to email every active user account. Or type one or more emails,
+          separated by commas.
+        </p>
+      )}
       {channel === 'SLACK' && (
         <p className="mt-1.5 text-xs text-ink-muted">
           Paste a Slack incoming webhook URL. In Slack, create an app, turn on Incoming

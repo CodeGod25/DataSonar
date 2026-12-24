@@ -260,8 +260,8 @@
       REDIS_PASSWORD: datasonar_secret
       DEDUP_TTL_SECONDS: 900
       SLACK_WEBHOOK_URL: ${SLACK_WEBHOOK_URL:-}
-      SMTP_CONN_STRING: "smtp://mailpit:1025"
-      SMTP_FROM: "no-reply@datasonar.local"
+      SMTP_CONN_STRING: "${ALERT_SMTP_CONN_STRING:-smtp://mailpit:1025}"
+      SMTP_FROM: "${ALERT_SMTP_FROM:-no-reply@datasonar.local}"
       WEBHOOK_URL: ""
       ALERT_SERVICE_TOKEN: ${ALERT_SERVICE_TOKEN:-datasonar-internal-alert-token}
       DELIVERY_RETENTION_DAYS: "30"

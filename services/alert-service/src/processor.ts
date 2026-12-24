@@ -9,6 +9,7 @@ import {
 import { NotificationProvider } from './providers/provider.interface';
 import { alertSchema, AlertPayload } from './schemas/alert.schema';
 import { DedupService } from './services/dedup.service';
+import { ResolveDestination } from './services/destinationResolver.service';
 import { ruleMatchesAlert } from './services/ruleMatcher.service';
 import { errorMessage } from './utils/errorMessage';
 
@@ -28,6 +29,7 @@ export type ProcessResult = {
 export type TestAlertResult = {
   ok: boolean;
   error?: string;
+  destination?: string;
 };
 
 const SEVERITIES: Array<AlertPayload['severity']> = ['low', 'medium', 'high', 'critical'];
@@ -37,24 +39,29 @@ export class MessageProcessor {
   private readonly ruleSource: AlertRuleSource;
   private readonly providerFor: (channel: AlertRule['channel']) => NotificationProvider;
   private readonly deliveryLog?: DeliveryLog;
+  private readonly resolveDestination: ResolveDestination;
 
   constructor(
     dedupService: DedupService,
     ruleSource: AlertRuleSource,
     providerFor: (channel: AlertRule['channel']) => NotificationProvider,
-    deliveryLog?: DeliveryLog
+    deliveryLog?: DeliveryLog,
+    resolveDestination?: ResolveDestination
   ) {
     this.dedupService = dedupService;
     this.ruleSource = ruleSource;
     this.providerFor = providerFor;
     this.deliveryLog = deliveryLog;
+    this.resolveDestination =
+      resolveDestination ?? (async (rule) => (rule.destination ?? '').trim());
   }
 
   private async record(
     alert: AlertPayload,
     rule: AlertRule,
     status: DeliveryStatus,
-    error?: string
+    error?: string,
+    destination?: string
   ): Promise<void> {
     if (!this.deliveryLog) {
       return;
@@ -63,7 +70,7 @@ export class MessageProcessor {
       ruleId: rule.id,
       ruleName: rule.name,
       channel: rule.channel,
-      destination: rule.destination,
+      destination: destination ?? rule.destination,
       alertId: alert.event_id,
       sourceId: alert.source_id,
       pipelineId: alert.pipeline_id,
@@ -102,14 +109,15 @@ export class MessageProcessor {
     };
 
     try {
+      const destination = await this.resolveDestination(rule);
       const provider = this.providerFor(rule.channel);
-      const sent = await provider.send(alert, rule.destination);
+      const sent = await provider.send(alert, destination);
       if (!sent) {
-        await this.record(alert, rule, 'FAILED', 'Provider returned false');
+        await this.record(alert, rule, 'FAILED', 'Provider returned false', destination);
         return { ok: false, error: 'Provider returned false' };
       }
-      await this.record(alert, rule, 'SENT');
-      return { ok: true };
+      await this.record(alert, rule, 'SENT', undefined, destination);
+      return { ok: true, destination };
     } catch (error) {
       const message = errorMessage(error);
       await this.record(alert, rule, 'FAILED', message);
@@ -157,11 +165,12 @@ export class MessageProcessor {
       }
 
       try {
+        const destination = await this.resolveDestination(rule);
         const provider = this.providerFor(rule.channel);
-        const sent = await provider.send(alert, rule.destination);
+        const sent = await provider.send(alert, destination);
         if (!sent) {
           failed += 1;
-          await this.record(alert, rule, 'FAILED', 'Provider returned false');
+          await this.record(alert, rule, 'FAILED', 'Provider returned false', destination);
           continue;
         }
         await this.dedupService.markSent(
@@ -170,7 +179,7 @@ export class MessageProcessor {
           rule.cooldownMinutes * 60
         );
         delivered += 1;
-        await this.record(alert, rule, 'SENT');
+        await this.record(alert, rule, 'SENT', undefined, destination);
       } catch (error) {
         failed += 1;
         const message = errorMessage(error);

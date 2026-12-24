@@ -63,8 +63,12 @@ export default function AlertSettingsPage() {
     setMessage(null);
 
     const cooldownNumber = Number(cooldown);
-    if (!name.trim() || !destination.trim()) {
-      setMessage({ tone: 'error', text: 'Name and destination are required.' });
+    if (!name.trim()) {
+      setMessage({ tone: 'error', text: 'Name is required.' });
+      return;
+    }
+    if (channel !== 'EMAIL' && !destination.trim()) {
+      setMessage({ tone: 'error', text: 'Destination is required for this channel.' });
       return;
     }
     if (!Number.isFinite(cooldownNumber) || cooldownNumber < 1 || cooldownNumber > 1440) {
@@ -276,7 +280,7 @@ export default function AlertSettingsPage() {
                       </span>
                     </div>
                     <p className="mt-1 break-all font-mono text-xs text-ink-secondary">
-                      {config.destination}
+                      {config.destination || 'All users (account emails)'}
                     </p>
                     <div className="mt-2 flex flex-wrap items-center gap-1.5">
                       {config.severityFilter.map((severity) => (

@@ -7,12 +7,14 @@ import { AlertDeliveryRepository } from './infra/alertDelivery.repository';
 import { MetricRuleRepository } from './infra/metricRule.repository';
 import { RabbitMQConsumer } from './infra/rabbitmq.consumer';
 import { RedisClient } from './infra/redis.client';
+import { UserDirectory } from './infra/userDirectory';
 import { MessageProcessor } from './processor';
 import { EmailProvider } from './providers/email.provider';
 import { NotificationProvider } from './providers/provider.interface';
 import { SlackProvider } from './providers/slack.provider';
 import { WebhookProvider } from './providers/webhook.provider';
 import { DedupService } from './services/dedup.service';
+import { DestinationResolver } from './services/destinationResolver.service';
 import { MetricEvaluatorService } from './services/metricEvaluator.service';
 import { errorMessage } from './utils/errorMessage';
 import { MetricsRegistry, metricsHandler, metricsMiddleware } from './utils/metrics';
@@ -53,6 +55,8 @@ const rabbitConsumer = new RabbitMQConsumer({
 
 const alertConfigRepository = new AlertConfigRepository(config.databaseUrl);
 const alertDeliveryRepository = new AlertDeliveryRepository(config.databaseUrl);
+const userDirectory = new UserDirectory(config.databaseUrl);
+const destinationResolver = new DestinationResolver(userDirectory);
 const dedupService = new DedupService(redisClient, config.dedupTtlSeconds);
 
 const slackProvider = new SlackProvider(config.slackWebhookUrl);
@@ -76,7 +80,8 @@ const processor = new MessageProcessor(
   dedupService,
   alertConfigRepository,
   providerFor,
-  alertDeliveryRepository
+  alertDeliveryRepository,
+  (rule) => destinationResolver.resolve(rule)
 );
 
 const metricRuleRepository = new MetricRuleRepository(config.databaseUrl);
@@ -86,7 +91,8 @@ const metricEvaluator = new MetricEvaluatorService(
   dedupService,
   providerFor,
   config.mongodbUri,
-  config.mongodbDbName
+  config.mongodbDbName,
+  (rule) => destinationResolver.resolve(rule)
 );
 
 app.get('/health', async (_req, res) => {
@@ -233,7 +239,7 @@ app.post('/api/v1/rules/:id/test', async (req, res) => {
     res.status(200).json({
       status: 'success',
       message: 'Test alert sent',
-      data: { ruleId: rule.id, channel: rule.channel, destination: rule.destination },
+      data: { ruleId: rule.id, channel: rule.channel, destination: result.destination ?? rule.destination },
     });
   } catch (error) {
     console.error('Failed to send test alert', error);
@@ -282,7 +288,7 @@ app.post('/api/v1/metric-rules/:id/test', async (req, res) => {
     res.status(200).json({
       status: 'success',
       message: 'Test alert sent',
-      data: { ruleId: rule.id, channel: rule.channel, destination: rule.destination },
+      data: { ruleId: rule.id, channel: rule.channel, destination: result.destination ?? rule.destination },
     });
   } catch (error) {
     console.error('Failed to send metric rule test alert', error);
@@ -379,6 +385,7 @@ const shutdown = async (): Promise<void> => {
   await metricRuleRepository.close();
   await alertConfigRepository.close();
   await alertDeliveryRepository.close();
+  await userDirectory.close();
 };
 
 process.on('SIGTERM', () => {

@@ -14,6 +14,7 @@ import { NotificationProvider } from '../providers/provider.interface';
 import { AlertPayload } from '../schemas/alert.schema';
 import { errorMessage } from '../utils/errorMessage';
 import { DedupService } from './dedup.service';
+import { ResolveDestination } from './destinationResolver.service';
 
 export type EvaluationSummary = {
   evaluated: number;
@@ -52,6 +53,7 @@ export class MetricEvaluatorService {
   private readonly providerFor: (channel: AlertRule['channel']) => NotificationProvider;
   private readonly mongoUri: string;
   private readonly mongoDbName: string;
+  private readonly resolveDestination: ResolveDestination;
   private client: MongoClient | null = null;
 
   constructor(
@@ -60,7 +62,8 @@ export class MetricEvaluatorService {
     dedup: DedupService,
     providerFor: (channel: AlertRule['channel']) => NotificationProvider,
     mongoUri: string,
-    mongoDbName: string
+    mongoDbName: string,
+    resolveDestination?: ResolveDestination
   ) {
     this.rules = rules;
     this.deliveryLog = deliveryLog;
@@ -68,6 +71,8 @@ export class MetricEvaluatorService {
     this.providerFor = providerFor;
     this.mongoUri = mongoUri;
     this.mongoDbName = mongoDbName;
+    this.resolveDestination =
+      resolveDestination ?? (async (rule) => (rule.destination ?? '').trim());
   }
 
   private async getDb(): Promise<Db | null> {
@@ -191,14 +196,15 @@ export class MetricEvaluatorService {
     alert: AlertPayload,
     rule: MetricAlertRule,
     status: DeliveryStatus,
-    error?: string
+    error?: string,
+    destination?: string
   ): Promise<void> {
     try {
       await this.deliveryLog.record({
         ruleId: rule.id,
         ruleName: rule.name,
         channel: rule.channel,
-        destination: rule.destination,
+        destination: destination ?? rule.destination,
         alertId: alert.event_id,
         sourceId: alert.source_id,
         pipelineId: alert.pipeline_id,
@@ -223,14 +229,15 @@ export class MetricEvaluatorService {
     }
 
     try {
+      const destination = await this.resolveDestination(rule);
       const provider = this.providerFor(rule.channel);
-      const sent = await provider.send(alert, rule.destination);
+      const sent = await provider.send(alert, destination);
       if (!sent) {
-        await this.record(alert, rule, 'FAILED', 'Provider returned false');
+        await this.record(alert, rule, 'FAILED', 'Provider returned false', destination);
         return false;
       }
       await this.dedup.markSent(`metric:${rule.id}`, dedup.signature, rule.cooldownMinutes * 60);
-      await this.record(alert, rule, 'SENT');
+      await this.record(alert, rule, 'SENT', undefined, destination);
       console.log('Metric alert sent', {
         rule: rule.name,
         source,
@@ -298,7 +305,9 @@ export class MetricEvaluatorService {
    * Send one sample alert through a single metric rule. Skips the threshold
    * check and the cooldown so the user can test the destination.
    */
-  async sendTest(rule: MetricAlertRule): Promise<{ ok: boolean; error?: string }> {
+  async sendTest(
+    rule: MetricAlertRule
+  ): Promise<{ ok: boolean; error?: string; destination?: string }> {
     const source = rule.pipeline || 'test-pipeline';
     const alert: AlertPayload = {
       event_id: `test-metric-${crypto.randomUUID()}`,
@@ -313,14 +322,15 @@ export class MetricEvaluatorService {
     };
 
     try {
+      const destination = await this.resolveDestination(rule);
       const provider = this.providerFor(rule.channel);
-      const sent = await provider.send(alert, rule.destination);
+      const sent = await provider.send(alert, destination);
       if (!sent) {
-        await this.record(alert, rule, 'FAILED', 'Provider returned false');
+        await this.record(alert, rule, 'FAILED', 'Provider returned false', destination);
         return { ok: false, error: 'Provider returned false' };
       }
-      await this.record(alert, rule, 'SENT');
-      return { ok: true };
+      await this.record(alert, rule, 'SENT', undefined, destination);
+      return { ok: true, destination };
     } catch (error) {
       const message = errorMessage(error);
       await this.record(alert, rule, 'FAILED', message);

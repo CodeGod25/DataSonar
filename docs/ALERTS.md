@@ -8,8 +8,15 @@ the same channel fields.
 
 The rule destination is used for each channel:
 
-- `EMAIL` sends through the SMTP server in `SMTP_CONN_STRING`. Locally this is
-  Mailpit, so test emails appear at http://localhost:8025.
+- `EMAIL` sends through the SMTP server in `SMTP_CONN_STRING`. When the
+  destination is empty, the alert goes to the account email of every active
+  user. When the destination is set, it goes to those addresses (one or more,
+  separated by commas). The alert service reads the user emails from the
+  `users` table each time an alert is sent. For real email, set
+  `ALERT_SMTP_CONN_STRING` in `.env` (for example
+  `smtps://you@gmail.com:app-password@smtp.gmail.com:465`) and
+  `ALERT_SMTP_FROM`. Without it, the compose default is Mailpit, so test emails
+  appear at http://localhost:8025.
 - `SLACK` posts a Block Kit message to the rule destination, which must be a
   Slack incoming webhook URL (`https://hooks.slack.com/services/...`). To get
   one, open https://api.slack.com/apps, create an app, turn on **Incoming

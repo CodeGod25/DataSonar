@@ -18,12 +18,32 @@ const CreateMetricRuleSchema = z.object({
   windowMinutes: z.number().int().min(1).max(1440).default(15),
   severity: z.enum(['LOW', 'MEDIUM', 'HIGH', 'CRITICAL']).default('HIGH'),
   channel: z.enum(['EMAIL', 'SLACK', 'WEBHOOK']),
-  destination: z.string().min(1, 'Destination is required').max(500),
+  destination: z.string().trim().max(500).default(''),
   cooldownMinutes: z.number().int().min(1).max(1440).default(15),
   isActive: z.boolean().default(true),
 });
 
 const UpdateMetricRuleSchema = CreateMetricRuleSchema.partial();
+
+const EMAIL_PATTERN = /^[^\s@,]+@[^\s@,]+\.[^\s@,]+$/;
+
+/** An empty EMAIL destination means: email every active user account. */
+function destinationError(channel: AlertChannel, destination: string): string | null {
+  if (channel !== 'EMAIL' && !destination) {
+    return 'Destination is required for this channel';
+  }
+  if (channel === 'EMAIL' && destination) {
+    const valid = destination
+      .split(',')
+      .map((item) => item.trim())
+      .filter(Boolean)
+      .every((item) => EMAIL_PATTERN.test(item));
+    if (!valid) {
+      return 'Enter valid email addresses separated by commas';
+    }
+  }
+  return null;
+}
 
 export class MetricAlertController {
   /**
@@ -48,6 +68,11 @@ export class MetricAlertController {
   async create(req: Request, res: Response): Promise<void> {
     try {
       const data = CreateMetricRuleSchema.parse(req.body);
+      const invalid = destinationError(data.channel, data.destination);
+      if (invalid) {
+        res.status(400).json({ status: 'error', message: invalid });
+        return;
+      }
       const rule = await prisma.metricAlertRule.create({
         data: {
           ...data,
@@ -104,6 +129,12 @@ export class MetricAlertController {
       }
 
       const data = UpdateMetricRuleSchema.parse(req.body);
+      const nextDestination = ((data.destination ?? existing.destination) ?? '').trim();
+      const invalid = destinationError(data.channel ?? existing.channel, nextDestination);
+      if (invalid) {
+        res.status(400).json({ status: 'error', message: invalid });
+        return;
+      }
       const updated = await prisma.metricAlertRule.update({
         where: { id },
         data: {
@@ -183,7 +214,10 @@ export class MetricAlertController {
         return;
       }
 
-      const body = (await upstream.json().catch(() => ({}))) as { message?: string };
+      const body = (await upstream.json().catch(() => ({}))) as {
+        message?: string;
+        data?: { destination?: string };
+      };
       if (!upstream.ok) {
         res.status(502).json({
           status: 'error',
@@ -192,9 +226,10 @@ export class MetricAlertController {
         return;
       }
 
+      const resolvedDestination = body.data?.destination || existing.destination;
       res.status(200).json({
         status: 'success',
-        message: `Test alert sent to ${existing.destination}`,
+        message: `Test alert sent to ${resolvedDestination}`,
       });
     } catch (error) {
       logger.error('Failed to send metric rule test alert', { error });

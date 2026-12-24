@@ -29,7 +29,7 @@ describe('MessageProcessor.sendTestAlert', () => {
 
     const result = await processor.sendTestAlert(makeRule());
 
-    expect(result).toEqual({ ok: true });
+    expect(result).toEqual({ ok: true, destination: 'oncall@example.com' });
     expect(send).toHaveBeenCalledTimes(1);
     const [alert, destination] = send.mock.calls[0] as unknown as [
       { anomaly_types: string[]; severity: string; source_id: string },
