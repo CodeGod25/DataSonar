@@ -58,7 +58,7 @@ The system is split into multiple independent services, robust infrastructure ba
         *   Queries both PostgreSQL (relational configs, user data) and MongoDB (timeseries quality metrics, anomaly records).
         *   Maintains a WebSocket connection (`ws://`) to broadcast live events, anomalies, and ingestion statistics directly to the frontend.
 
-*   **API Gateway (`/services/gateway`)** *(If active)*
+*   **API Gateway (`/services/gateway`)**
     *   **Role:** Central routing and unified access point.
     *   **Responsibilities:** Handles routing, JWT authentication, role checks (`ADMIN`, `EDITOR`, `VIEWER`), API keys, rate limiting, admin user management, and the audit log. Audit entries are written for sign-ins and changes to pipelines, alert rules, API keys, and users.
 

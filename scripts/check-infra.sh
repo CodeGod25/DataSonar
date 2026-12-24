@@ -24,7 +24,9 @@ check_service() {
 echo ""
 echo "📡 Message Brokers:"
 check_service "Kafka        (localhost:9092)" "docker exec datasonar-kafka kafka-broker-api-versions --bootstrap-server localhost:9092"
-check_service "Kafka UI     (localhost:8090)" "curl -s -o /dev/null -w '%{http_code}' http://localhost:8090 | grep -q 200"
+if docker ps --format '{{.Names}}' | grep -q '^datasonar-kafka-ui$'; then
+    check_service "Kafka UI     (localhost:8090)" "curl -s -o /dev/null -w '%{http_code}' http://localhost:8090 | grep -q 200"
+fi
 check_service "RabbitMQ     (localhost:5672)" "docker exec datasonar-rabbitmq rabbitmq-diagnostics -q ping"
 check_service "RabbitMQ UI  (localhost:15672)" "curl -s -o /dev/null -w '%{http_code}' http://localhost:15672 | grep -q 200"
 
@@ -37,6 +39,6 @@ check_service "Redis        (localhost:6379)" "docker exec datasonar-redis redis
 echo ""
 echo "========================================="
 echo "🌐 Access URLs:"
-echo "  Kafka UI:      http://localhost:8090"
+echo "  Kafka UI:      http://localhost:8090 (optional: docker compose --profile tools up -d kafka-ui)"
 echo "  RabbitMQ UI:   http://localhost:15672  (datasonar / datasonar_secret)"
 echo "========================================="

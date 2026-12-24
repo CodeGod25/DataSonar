@@ -63,7 +63,7 @@ Open these URLs and check each one:
 | Alert Service | http://localhost:8003/health | healthy JSON |
 | Frontend | http://localhost:3000 | landing page loads |
 | Mailpit | http://localhost:8025 | inbox page loads |
-| Kafka UI | http://localhost:8090 | broker `datasonar-local` shows |
+| Kafka UI (optional; start it with `docker compose --profile tools up -d kafka-ui`) | http://localhost:8090 | broker `datasonar-local` shows |
 | RabbitMQ UI | http://localhost:15672 | login `datasonar` / `datasonar_secret` |
 
 Also check metrics on each app service at `/metrics` (for example
@@ -127,7 +127,9 @@ On a real server with `EMAIL_VERIFICATION_REQUIRED=true`, new accounts get a
 ### 3.4 Password reset
 
 1. Open http://localhost:3000/forgot-password and enter your email.
-2. Open Mailpit. Find the reset email. Open the link.
+2. Open the inbox. Find the reset email. Open the link. By default the gateway
+   sends through Mailpit (http://localhost:8025). If your `.env` sets
+   `SMTP_HOST` to a real server such as Gmail, check that inbox instead.
 3. Set a new password. Log in with the new password.
 
 Expected: the old password no longer works. Old refresh tokens stop working.
@@ -189,7 +191,8 @@ Expected: JSON with `data.score.dimensions` and `data.score.composite_score`.
 Log in and check these pages:
 
 - **Overview**: totals for pipelines, events, scores, anomalies. No errors.
-- **Pipelines**: the list shows `manual-test-1` and the demo pipeline.
+- **Pipelines**: the list shows the pipelines you created, for example
+  `manual-test-1` after the curl in 4.2.
 - **Pipeline detail** (`/pipelines/<id>`): quality score card, dimension bars,
   recent events, anomalies, and the **Schema evolution** card load.
 - **Anomalies**: after data is scored, anomaly entries appear when the ML
@@ -200,7 +203,7 @@ Log in and check these pages:
 
 ### 4.4 Streaming checks (optional)
 
-- Kafka UI http://localhost:8090: topics `datasonar.raw-events`,
+- Kafka UI (optional) http://localhost:8090: topics `datasonar.raw-events`,
   `datasonar.quality-scores`, and `datasonar.dead-letter` exist and get messages.
 - RabbitMQ UI: exchange `alerts.exchange` exists after an alert fires.
 

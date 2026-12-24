@@ -9,6 +9,7 @@
     environment:
       ZOOKEEPER_CLIENT_PORT: 2181
       ZOOKEEPER_TICK_TIME: 2000
+      KAFKA_HEAP_OPTS: "-Xms128m -Xmx256m"
       KAFKA_OPTS: "-Dzookeeper.4lw.commands.whitelist=ruok,srvr,stat"
     ports:
       - "2181:2181"
@@ -42,6 +43,7 @@
       KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
       KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
       KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+      KAFKA_HEAP_OPTS: "-Xms256m -Xmx512m"
       KAFKA_LOG4J_ROOT_LOGLEVEL: WARN
     volumes:
       - kafka-data:/var/lib/kafka/data
@@ -57,6 +59,7 @@
   kafka-ui:
     image: provectuslabs/kafka-ui:v0.7.2
     container_name: datasonar-kafka-ui
+    profiles: ["tools"]
     depends_on:
       kafka:
         condition: service_healthy
@@ -81,6 +84,7 @@
       RABBITMQ_DEFAULT_VHOST: datasonar
     volumes:
       - rabbitmq-data:/var/lib/rabbitmq
+      - ./scripts/rabbitmq.conf:/etc/rabbitmq/conf.d/20-memory.conf:ro
     networks:
       - datasonar-network
     healthcheck:
@@ -116,6 +120,7 @@
   mongodb:
     image: mongo:7.0
     container_name: datasonar-mongodb
+    command: ["mongod", "--wiredTigerCacheSizeGB", "0.25"]
     ports:
       - "27018:27017"
     environment:
@@ -237,6 +242,7 @@
     ports:
       - "8003:8003"
     environment:
+      NODE_OPTIONS: "--max-old-space-size=256"
       SERVICE_NAME: datasonar-alert-service
       SERVICE_PORT: 8003
       DATABASE_URL: postgresql://datasonar:datasonar_secret@postgres:5432/datasonar
@@ -282,6 +288,7 @@
       - "4000:4000"
     environment:
       # Local dev stack. Production configs must set NODE_ENV=production.
+      NODE_OPTIONS: "--max-old-space-size=256"
       NODE_ENV: development
       DASHBOARD_API_PORT: 4001
       DASHBOARD_WS_PORT: 4000
@@ -317,6 +324,7 @@
     ports:
       - "3001:3001"
     environment:
+      NODE_OPTIONS: "--max-old-space-size=256"
       NODE_ENV: development
       INGESTION_PORT: "3001"
       LOG_LEVEL: INFO
@@ -354,6 +362,7 @@
     ports:
       - "3100:3000"
     environment:
+      NODE_OPTIONS: "--max-old-space-size=256"
       NODE_ENV: development
       GATEWAY_PORT: "3000"
       LOG_LEVEL: INFO
@@ -413,6 +422,8 @@
     container_name: datasonar-frontend
     ports:
       - "3000:3000"
+    environment:
+      NODE_OPTIONS: "--max-old-space-size=256"
     volumes:
       # Serve the latest DataSonar-Local.zip without rebuilding the image.
       - ./frontend/public/downloads:/app/public/downloads:ro

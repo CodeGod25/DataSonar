@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-SERVICES="postgres mongodb redis zookeeper kafka kafka-ui rabbitmq dashboard-api ingestion quality-engine gateway anomaly-detector alert-service frontend mailpit"
+SERVICES="postgres mongodb redis zookeeper kafka rabbitmq dashboard-api ingestion quality-engine gateway anomaly-detector alert-service frontend mailpit"
 
 wait_kafka_healthy() {
   local max_attempts="${1:-30}" status health
@@ -26,12 +26,12 @@ kafka_metadata_error() {
 }
 
 repair_kafka_metadata() {
-  docker compose rm -sf kafka kafka-ui zookeeper >/dev/null
+  docker compose rm -sf kafka zookeeper >/dev/null
   local volume
   for volume in $(docker volume ls -q | grep -E 'kafka-data|zookeeper-data|zookeeper-log' || true); do
     docker volume rm "$volume" >/dev/null
   done
-  docker compose up -d zookeeper kafka kafka-ui >/dev/null
+  docker compose up -d zookeeper kafka >/dev/null
 }
 
 wait_http_health() {

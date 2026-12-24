@@ -41,9 +41,11 @@ deleted after `AUDIT_RETENTION_DAYS` (default 90).
 ## Password reset
 
 **Forgot password** (`/forgot-password`) sends a 15-minute reset link by SMTP.
-Locally the email appears in Mailpit at http://localhost:8025. Gateway email
-settings: `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_SECURE`,
-`SMTP_FROM`, and `FRONTEND_URL`. For a real SMTP server set host, port, user,
+Locally the email appears in Mailpit at http://localhost:8025 when `SMTP_HOST`
+is `mailpit` (the compose default). If you set `SMTP_HOST` to a real server
+such as Gmail, the email goes to that inbox instead. Gateway email settings:
+`SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_SECURE`, `SMTP_FROM`,
+and `FRONTEND_URL`. For a real SMTP server set host, port, user,
 pass, and from. Use `SMTP_SECURE=true` for port 465 (implicit TLS); port 587
 uses STARTTLS with `SMTP_SECURE=false`.
 

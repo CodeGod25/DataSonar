@@ -122,7 +122,7 @@ login (`docker login ghcr.io` is needed for private packages).
 | Anomaly Detector (ML API) | http://localhost:8002 (health at `/health`, metrics at `/metrics`) |
 | Alert Service | http://localhost:8003 |
 | Mailpit (local mail catcher) | http://localhost:8025 (SMTP on port 1025) |
-| Kafka UI | http://localhost:8090 |
+| Kafka UI | http://localhost:8090 (optional: `docker compose --profile tools up -d kafka-ui`) |
 | RabbitMQ UI | http://localhost:15672 (`datasonar` / `datasonar_secret`) |
 
 ## Send one test event with curl

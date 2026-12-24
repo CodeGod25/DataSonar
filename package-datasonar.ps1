@@ -114,7 +114,7 @@ Reset all data (Windows, deletes Docker volumes): double-click Reset-DataSonar.c
 
 Optional tools:
 Mailpit inbox: http://localhost:8025
-Kafka UI:      http://localhost:8090
+Kafka UI (optional, start with: docker compose --profile tools up -d kafka-ui): http://localhost:8090
 RabbitMQ UI:   http://localhost:15672  (datasonar / datasonar_secret)
 
 Monitoring and logs (optional, off by default):

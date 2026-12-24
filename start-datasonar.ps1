@@ -34,16 +34,16 @@ function Test-KafkaMetadataError {
 }
 
 function Repair-KafkaMetadataError {
-    docker compose rm -sf kafka kafka-ui zookeeper | Out-Null
+    docker compose rm -sf kafka zookeeper | Out-Null
     $volumes = docker volume ls -q | Where-Object { $_ -match 'kafka-data|zookeeper-data|zookeeper-log' }
     foreach ($volume in $volumes) { docker volume rm $volume | Out-Null }
-    docker compose up -d zookeeper kafka kafka-ui | Out-Null
+    docker compose up -d zookeeper kafka | Out-Null
 }
 
-$services = 'postgres mongodb redis zookeeper kafka kafka-ui rabbitmq dashboard-api ingestion quality-engine gateway anomaly-detector alert-service frontend mailpit'
+$services = 'postgres mongodb redis zookeeper kafka rabbitmq dashboard-api ingestion quality-engine gateway anomaly-detector alert-service frontend mailpit'
 
 Write-Host "[DataSonar] Starting services..." -ForegroundColor Cyan
-docker compose up -d postgres mongodb redis zookeeper kafka kafka-ui rabbitmq dashboard-api ingestion gateway anomaly-detector alert-service frontend
+docker compose up -d postgres mongodb redis zookeeper kafka rabbitmq dashboard-api ingestion quality-engine gateway anomaly-detector alert-service frontend mailpit
 
 Write-Host "[DataSonar] Checking Kafka health..." -ForegroundColor Cyan
 if (-not (Wait-KafkaHealthy -MaxAttempts 30)) {
@@ -55,7 +55,7 @@ if (-not (Wait-KafkaHealthy -MaxAttempts 30)) {
             throw "Kafka self-heal ran, but kafka is still not healthy. Check: docker logs datasonar-kafka --tail 200"
         }
 
-        docker compose up -d postgres mongodb redis zookeeper kafka kafka-ui rabbitmq dashboard-api ingestion gateway anomaly-detector alert-service frontend
+        docker compose up -d postgres mongodb redis zookeeper kafka rabbitmq dashboard-api ingestion quality-engine gateway anomaly-detector alert-service frontend mailpit
     } else {
         throw "Kafka failed to start. Check: docker logs datasonar-kafka --tail 200"
     }
