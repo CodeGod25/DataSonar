@@ -15,7 +15,7 @@ export const alertSeverityTone: Record<AlertSeverity, string> = {
 };
 
 const destinationPlaceholder: Record<AlertChannel, string> = {
-  EMAIL: 'All users (leave empty)',
+  EMAIL: 'My account email (leave empty)',
   SLACK: 'https://hooks.slack.com/services/...',
   WEBHOOK: 'https://hooks.company.com/datasonar',
 };
@@ -70,7 +70,7 @@ export function AlertDestinationField({ id, channel, destination, onChange }: De
       />
       {channel === 'EMAIL' && (
         <p className="mt-1.5 text-xs text-ink-muted">
-          Leave empty to email every active user account. Or type one or more emails,
+          Leave empty to email your own account email. Or type one or more emails,
           separated by commas.
         </p>
       )}

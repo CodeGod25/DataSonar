@@ -95,7 +95,7 @@ Sign up on the login page. The first account on a new install becomes the
 ADMIN, so you can manage users, delete pipelines, and read the audit log.
 On this local stack email verification is off (EMAIL_VERIFICATION_REQUIRED=false),
 so you can sign in at once. Later accounts start as VIEWER.
-Alert channels: EMAIL sends to the rule destination, or to every active user
+Alert channels: EMAIL sends to the rule destination, or to the rule owner's own
 account email when the destination is empty. New installs use Mailpit
 (http://localhost:8025) as the mail server. Set ALERT_SMTP_CONN_STRING in .env
 for real email. SLACK posts to a Slack incoming webhook URL, and WEBHOOK posts

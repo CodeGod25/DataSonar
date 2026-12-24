@@ -10,6 +10,7 @@ export interface AlertRule {
   severityFilter: string[];
   sourceFilter: string[];
   cooldownMinutes: number;
+  userId?: string;
 }
 
 export function parsePgTextArray(value: unknown): string[] {
@@ -50,12 +51,13 @@ export class AlertConfigRepository {
       severityFilter: parsePgTextArray(row.severityFilter),
       sourceFilter: parsePgTextArray(row.sourceFilter),
       cooldownMinutes: Number(row.cooldown_minutes) || 15,
+      userId: row.user_id ? String(row.user_id) : undefined,
     };
   }
 
   async listActiveRules(): Promise<AlertRule[]> {
     const result = await this.pool.query(
-      `SELECT id, name, channel, destination, "severityFilter", "sourceFilter", cooldown_minutes
+      `SELECT id, name, channel, destination, "severityFilter", "sourceFilter", cooldown_minutes, user_id
        FROM alert_configs
        WHERE is_active = true`
     );
@@ -66,7 +68,7 @@ export class AlertConfigRepository {
   async getRuleById(id: string): Promise<AlertRule | null> {
     try {
       const result = await this.pool.query(
-        `SELECT id, name, channel, destination, "severityFilter", "sourceFilter", cooldown_minutes
+        `SELECT id, name, channel, destination, "severityFilter", "sourceFilter", cooldown_minutes, user_id
          FROM alert_configs
          WHERE id = $1`,
         [id]

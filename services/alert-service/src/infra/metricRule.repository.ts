@@ -16,10 +16,11 @@ export interface MetricAlertRule {
   channel: 'EMAIL' | 'SLACK' | 'WEBHOOK';
   destination: string;
   cooldownMinutes: number;
+  userId?: string;
 }
 
 const COLUMNS = `id, name, pipeline, metric, comparator, threshold,
-  window_minutes, severity, channel, destination, cooldown_minutes`;
+  window_minutes, severity, channel, destination, cooldown_minutes, user_id`;
 
 const UUID_PATTERN = /^[0-9a-fA-F-]{36}$/;
 
@@ -50,6 +51,7 @@ export class MetricRuleRepository {
       channel: String(row.channel) as MetricAlertRule['channel'],
       destination: String(row.destination),
       cooldownMinutes: Number(row.cooldown_minutes) || 15,
+      userId: row.user_id ? String(row.user_id) : undefined,
     };
   }
 

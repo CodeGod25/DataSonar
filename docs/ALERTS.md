@@ -9,10 +9,10 @@ the same channel fields.
 The rule destination is used for each channel:
 
 - `EMAIL` sends through the SMTP server in `SMTP_CONN_STRING`. When the
-  destination is empty, the alert goes to the account email of every active
-  user. When the destination is set, it goes to those addresses (one or more,
-  separated by commas). The alert service reads the user emails from the
-  `users` table each time an alert is sent. For real email, set
+  destination is empty, the alert goes only to the account email of the user
+  who owns the rule. When the destination is set, it goes to those addresses
+  (one or more, separated by commas). The alert service reads the owner email
+  from the `users` table each time an alert is sent. For real email, set
   `ALERT_SMTP_CONN_STRING` in `.env` (for example
   `smtps://you@gmail.com:app-password@smtp.gmail.com:465`) and
   `ALERT_SMTP_FROM`. Without it, the compose default is Mailpit, so test emails

@@ -1,8 +1,10 @@
 import { Pool } from 'pg';
 
+const UUID_PATTERN = /^[0-9a-fA-F-]{36}$/;
+
 /**
  * Reads user account emails from the gateway database.
- * Used to send EMAIL alerts to every active user account.
+ * Used to send EMAIL alerts to the account that owns the rule.
  */
 export class UserDirectory {
   private readonly pool: Pool;
@@ -14,16 +16,19 @@ export class UserDirectory {
     });
   }
 
-  async listActiveEmails(): Promise<string[]> {
+  async findActiveEmail(userId: string): Promise<string | null> {
+    if (!UUID_PATTERN.test(userId)) {
+      return null;
+    }
     try {
       const result = await this.pool.query(
-        `SELECT email FROM users WHERE status = 'ACTIVE' ORDER BY created_at ASC`
+        `SELECT email FROM users WHERE id = $1 AND status = 'ACTIVE'`,
+        [userId]
       );
-      return result.rows
-        .map((row) => String(row.email ?? '').trim())
-        .filter((email) => email.length > 0);
+      const email = String(result.rows[0]?.email ?? '').trim();
+      return email.length > 0 ? email : null;
     } catch {
-      return [];
+      return null;
     }
   }
 

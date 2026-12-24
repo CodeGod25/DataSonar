@@ -375,7 +375,7 @@ export function MetricRulesSection({ canEdit }: { canEdit: boolean }) {
                     {rule.pipeline || 'all pipelines'} · {describeCondition(rule)}
                   </p>
                   <p className="mt-1 break-all text-xs text-ink-muted">
-                    {rule.destination || 'All users (account emails)'} · Cooldown{' '}
+                    {rule.destination || 'My account email'} · Cooldown{' '}
                     {rule.cooldownMinutes} min
                   </p>
                   {ruleMessage?.id === rule.id && (

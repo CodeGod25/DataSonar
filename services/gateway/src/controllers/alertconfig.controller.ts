@@ -21,7 +21,7 @@ const UpdateAlertConfigSchema = CreateAlertConfigSchema.partial();
 
 const EMAIL_PATTERN = /^[^\s@,]+@[^\s@,]+\.[^\s@,]+$/;
 
-/** An empty EMAIL destination means: email every active user account. */
+/** An empty EMAIL destination means: email the account that owns the rule. */
 function destinationError(channel: AlertChannel, destination: string): string | null {
   if (channel !== 'EMAIL' && !destination) {
     return 'Destination is required for this channel';

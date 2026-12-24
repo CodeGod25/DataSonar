@@ -280,7 +280,7 @@ export default function AlertSettingsPage() {
                       </span>
                     </div>
                     <p className="mt-1 break-all font-mono text-xs text-ink-secondary">
-                      {config.destination || 'All users (account emails)'}
+                      {config.destination || 'My account email'}
                     </p>
                     <div className="mt-2 flex flex-wrap items-center gap-1.5">
                       {config.severityFilter.map((severity) => (
